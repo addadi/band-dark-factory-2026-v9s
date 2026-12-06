@@ -731,6 +731,7 @@ def _empty_like(s):
     doc["orders"], doc["ledger"], doc["plans"], doc["max_at"], doc["next_seq"] = [], [], {}, 0, 1
     for c in doc["couriers"].values():
         c["order_ids"], c["route"], c["leave_at"], c["delivered_count"], c["last_report_at"] = [], [], None, 0, None
+        c["undo"], c["offline"] = None, False
     return doc
 
 

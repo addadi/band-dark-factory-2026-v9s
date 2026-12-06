@@ -1,8 +1,8 @@
 """Input validation (Builder B). Every check raises ApiError(422, "validation_failed")."""
 from .domain import ApiError
 
-STATUSES = ("placed", "dispatched", "picked_up", "delivered")
-EVENTS = ("picked_up", "delivered")
+STATUSES = ("placed", "dispatched", "picked_up", "delivered", "cancelled")
+EVENTS = ("picked_up", "second_picked_up", "delivered", "offline", "undo")
 MAX_COORD = 399
 PRICE_MIN, PRICE_MAX = 1000, 100000
 MAX_CAPACITY = 4
@@ -134,7 +134,7 @@ def reset(body):
 
 
 def order(body, restaurants):
-    obj(body, "body", ("restaurant_id", "dropoff", "price", "at"), ("scheduled_for",))
+    obj(body, "body", ("restaurant_id", "dropoff", "price", "at"), ("scheduled_for", "second_restaurant_id"))
     rid = ident(body["restaurant_id"], "restaurant_id")
     if rid not in restaurants:
         fail("unknown restaurant_id")
@@ -142,7 +142,12 @@ def order(body, restaurants):
     if not is_int(price) or not PRICE_MIN <= price <= PRICE_MAX:
         fail("price must be an integer in %d..%d" % (PRICE_MIN, PRICE_MAX))
     out = {"restaurant_id": rid, "dropoff": location(body["dropoff"], "dropoff"), "price": price,
-           "at": at(body["at"]), "scheduled_for": None}
+           "at": at(body["at"]), "scheduled_for": None, "second_restaurant_id": None}
+    if "second_restaurant_id" in body:
+        sid = body["second_restaurant_id"]
+        if not isinstance(sid, str) or sid not in restaurants or sid == rid:
+            fail("second_restaurant_id must name a known restaurant other than restaurant_id")
+        out["second_restaurant_id"] = sid
     if "scheduled_for" in body:
         sf = body["scheduled_for"]
         if not is_int(sf) or sf < out["at"] + restaurants[rid]["prep_seconds"]:
@@ -152,12 +157,24 @@ def order(body, restaurants):
 
 
 def report(body):
-    obj(body, "body", ("event", "order_id", "at"))
-    if not isinstance(body["event"], str) or body["event"] not in EVENTS:
+    """{"event", "order_id" (None for offline), "at"}."""
+    if not isinstance(body, dict):
+        fail("body must be an object")
+    ev = body.get("event")
+    if not isinstance(ev, str) or ev not in EVENTS:
         fail("event must be one of " + ", ".join(EVENTS))
+    if ev == "offline":
+        obj(body, "body", ("event", "at"))  # an order_id is an unknown field here
+        return {"event": ev, "order_id": None, "at": at(body["at"])}
+    obj(body, "body", ("event", "order_id", "at"))
     if not isinstance(body["order_id"], str):
         fail("order_id must be a string")
-    return {"event": body["event"], "order_id": body["order_id"], "at": at(body["at"])}
+    return {"event": ev, "order_id": body["order_id"], "at": at(body["at"])}
+
+
+def cancel(body):
+    obj(body, "body", ("at",))
+    return {"at": at(body["at"])}
 
 
 def tick(body):

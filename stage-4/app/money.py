@@ -23,6 +23,14 @@ def split(price, pay):
     return restaurant, courier, price - restaurant - courier
 
 
+def split4(price, pay, two):
+    """Stage 4: (restaurant, second_restaurant, courier, platform); `two` for a two-restaurant order."""
+    restaurants = price * 70 // 100
+    second = restaurants // 2 if two else 0
+    courier = min(600 + pay, price - restaurants)
+    return restaurants - second, second, courier, price - restaurants - courier
+
+
 def undelivered_value(price):
     return -(price // 2)
 
