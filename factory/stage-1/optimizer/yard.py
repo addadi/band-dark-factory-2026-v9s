@@ -25,7 +25,7 @@ def one(args):
 
 def run(stage_dir, name, which):
     jobs = [(stage_dir, name, s, sd) for s in SIZES for sd in SEEDS[which]]
-    with ProcessPoolExecutor(5) as ex:
+    with ProcessPoolExecutor(int(os.environ.get("YARD_WORKERS", "5"))) as ex:
         return list(ex.map(one, jobs))
 
 
