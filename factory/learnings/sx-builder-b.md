@@ -34,3 +34,8 @@
 - A leftover scratch service of mine (19330, stage-2 guard run) sat in my port range for hours; kill what you started when the run ends.
 - Container measurement at af174b5 (docker build of stage-3, optd, hload.py: 5000 orders / 200 couriers / 300 restaurants, traffic table, half the couriers on shifts, 20% scheduled, 15% late reports, GET /orders pages of 200 every 20 requests): 12,155 requests, slowest 196.6 ms (POST /orders 409) under machine load average 25 (not alone), GET /orders pages max 39.5 ms, POST reports max 72.2 ms, ticks 69.8 ms. Limit 500 ms; to repeat alone: `flock -o /var/tmp/band-heavy-v9s.lock /var/tmp/sx-builder-b/measure.sh <worktree> <port>`.
 - Shipped harness at the same tree (`--stage 3`): stages 1, 2, 3 pass, stage 4 fails as expected (/var/tmp/band-v9s/checks/builder-b-s3-172032).
+
+## Stage 3 time sinks (recorded at freeze)
+- ~4 min: late-report stale rule restricted to the courier's own orders in my first cut, against my own design-b.md ("known and has a dispatched_at"). Builder A's review caught it (00fafcb). Next stage: write the design note's rule into a table test cell before coding, and implement exactly what the note says.
+- ~3 min: running the Tester's guard runner for a review wrote into the Tester's scratch dir and served the wrong stage; check a shipped runner's target before pointing it at a port.
+- ~2 min: the freeze message arrived while I was fixing that finding; my commit 00fafcb landed after the freeze at 8f35125 (not answering a FIX). Next stage: read the room for a freeze (git log, PLAN.md) before touching the stage folder.
