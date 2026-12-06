@@ -1,6 +1,7 @@
 import sys, os, time, importlib, traceback, glob
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib
+from lib import Skip
 
 def main():
     base = sys.argv[1]
@@ -16,13 +17,18 @@ def main():
             skipped += 1
             continue
         run += 1
-        before = len(lib.LAT_FAIL)
+        before = len(lib.LAT_FAIL); vb = len(lib.VIOL)
         try:
             fn()
             if len(lib.LAT_FAIL) > before:
                 raise lib.Fail("response over time limit: %s" % (lib.LAT_FAIL[before:],))
+            if len(lib.VIOL) > vb:
+                raise lib.Fail("invariant violated on a response: %s" % (lib.VIOL[vb:vb + 3],))
             passed += 1; covered.add(cid.split(".")[0])
             print("PASS %s" % cid)
+        except Skip as e:
+            run -= 1; skipped += 1
+            print("SKIP %s (%s)" % (cid, e))
         except Exception as e:
             failed += 1
             tb = traceback.extract_tb(sys.exc_info()[2])[-1]
