@@ -85,3 +85,6 @@ At 200 couriers (capacity up to 4) / 5,000 orders: every response ≤ **500 ms**
 
 ## Freeze 16:49 (T+50)
 All slices passed (A1–A6, B1–B3 + follow-up, O1; O-ship = optc reviewed by Builder A, run by the Tester's suite at main). Ship: optc per R2-3. Stage folder frozen at the commit after c34af80 (stage-2/ unchanged since e82816d). Commits to stage-2/ from now only answer a FIX. Stage VERIFY sent to the Auditor.
+
+## Accepted 2026-12-06T16:54:57+02:00
+Auditor VERDICT PASS e6ef844. Clock: opened 2026-12-06T15:59:59+02:00, accepted 2026-12-06T16:54:57+02:00.
