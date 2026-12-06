@@ -62,7 +62,9 @@ class Store:
         self.tmp = os.path.join(data_dir, "journal.tmp")
         self.fd = None
         self.lines = 0
-        self.lock = threading.Lock()
+        self.sync_lock = threading.Lock()
+        self.written = 0  # journal lines written (monotonic, across rewrites)
+        self.synced = 0   # lines known durable
         os.makedirs(data_dir, exist_ok=True)
 
     # ---- start -------------------------------------------------------
@@ -117,15 +119,28 @@ class Store:
 
     # ---- running -----------------------------------------------------
     def append(self, delta, idem_entry):
-        """Journal one completed request; durable when it returns."""
+        """Journal one completed request (caller holds the state lock); returns its sequence
+        number. Not durable until wait_durable(seq) returns."""
         line = json.dumps({"delta": delta, "idem": idem_entry},
                           separators=(",", ":")).encode() + b"\n"
         view = memoryview(line)
         while view:
             n = os.write(self.fd, view)
             view = view[n:]
-        os.fsync(self.fd)
         self.lines += 1
+        self.written += 1
+        return self.written
+
+    def wait_durable(self, seq):
+        """Group commit: one fsync makes every line written so far durable."""
+        if self.synced >= seq:
+            return
+        with self.sync_lock:
+            if self.synced >= seq:
+                return
+            target = self.written
+            os.fsync(self.fd)
+            self.synced = max(self.synced, target)
 
     def needs_compaction(self):
         return self.lines >= self.COMPACT_AFTER
@@ -142,9 +157,11 @@ class Store:
             os.fsync(fd)
         finally:
             os.close(fd)
-        os.replace(self.tmp, self.path)
-        self._fsync_dir()
-        if self.fd is not None:
-            os.close(self.fd)
-        self.fd = os.open(self.path, os.O_WRONLY | os.O_APPEND, 0o644)
-        self.lines = 1
+        with self.sync_lock:
+            os.replace(self.tmp, self.path)
+            self._fsync_dir()
+            if self.fd is not None:
+                os.close(self.fd)
+            self.fd = os.open(self.path, os.O_WRONLY | os.O_APPEND, 0o644)
+            self.lines = 1
+            self.synced = self.written  # the base line holds everything written so far

@@ -97,6 +97,23 @@ class Service:
             print("journal failure: %r" % (e,), file=sys.stderr, flush=True)
             os._exit(70)
 
+    def _locked(self, fn, *args):
+        """Run under the state lock; answer only once every journal line written so far
+        (this request's included, and any state it read) is durable. fsyncs are shared
+        between concurrent requests (group commit)."""
+        with self.lock:
+            try:
+                res = fn(*args)
+            except ApiError as e:
+                res = (e.status, err_body(e.code, e.message))
+            seq = self.store.written
+        try:
+            self.store.wait_durable(seq)
+        except BaseException as e:
+            print("journal fsync failure: %r" % (e,), file=sys.stderr, flush=True)
+            os._exit(70)
+        return res
+
     # -- entry point ------------------------------------------------------
     def handle(self, method, target, headers, raw):
         """-> (status, body or None).  Never raises."""
@@ -122,16 +139,14 @@ class Service:
             want = "GET" if name == "export" else "POST"
             if method != want:
                 return 405, err_body("method_not_allowed", method)
-            with self.lock:
-                return getattr(self, "_test_" + name)(raw)
+            return self._locked(getattr(self, "_test_" + name), raw)
         if name == "orders":
             name = "orders_create" if method == "POST" else "orders_list"
         methods, roles = ROUTES[name]
         if method != methods:
             return 405, err_body("method_not_allowed", method)
         query = parse_qs(parts.query, keep_blank_values=True)
-        with self.lock:
-            return self._api(name, roles, params, query, headers, raw, parts.path, method)
+        return self._locked(self._api, name, roles, params, query, headers, raw, parts.path, method)
 
     # -- /_test -----------------------------------------------------------
     def _test_reset(self, raw):
