@@ -76,3 +76,9 @@ At 200 couriers (capacity up to 4) / 5,000 orders: every response ≤ **500 ms**
 | O1 | Stage-2 starting policy + selector (base must be ≤ 250 ms at full volume) | Optimizer (review: Builder A) | app/policy/ | contract | 20 |
 | O-ship | Value vs base, held + sealed across every size | Optimizer (review: Builder A, check: Tester) | app/policy/ | O1 | due T+55 |
 | T | all stage-2 sections + stage-1 regression; compat test uses the accepted stage-1 service to write the export | Tester | checks/, REQMAP, GAPS | — | first batch T+10 |
+
+## PLAN updates
+- 16:24 O1-perf (Optimizer): base ≤ 250 ms at full volume (Evaluator base day 402.5 ms, f2a129b). 16:33: closed as not the cause — Optimizer profile at 861863f shows no decide > 50 ms.
+- 16:20 B2 follow-up (Builder B): plan sanitiser keeps valid stops (Optimizer value finding) — passed in 708c630 verdict.
+- 16:29 A4 open item (Builder A, by 16:45): real-service console screens at 390/820/1440 + R2-1 formatting of order rows.
+- 16:33 S1 (Builder B, investigation by 16:45): phase of every request over 200 ms on a full-volume day (host 1 s miss at 861863f outside policy and domain); fix by Builder A if in server/store/main.
