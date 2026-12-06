@@ -438,3 +438,167 @@ def _():
     r = offline(1, ready)
     need(r[0] == 200 and r[1]["courier"]["order_ids"] == [o["order_id"]], "the courier keeps an order with one pickup reported: %s" % (r[1],))
     need(get_order(o["order_id"])[1]["status"] == "dispatched" and get_order(o["order_id"])[1]["courier_id"] == "c1", "still dispatched to it")
+
+# ---------------------------------------------------------------- Undoing a report
+def undo_world(loc=(13, 12), drop=D1, at=100, caps=None, ncouriers=1):
+    rst(ncouriers=ncouriers, locs=[loc], caps=caps)
+    j = ok_order(place(at, drop=drop))
+    if not j["dispatches"]: raise Skip("not dispatched at once")
+    return j["order"]
+
+@check("S4undo.refusals-and-order", "Undo: refusals, each changing nothing, in this order (after validation and stale_time, R4-1): last accepted report is not picked_up/second_picked_up/delivered (none, offline, undo) 409 wrong_state; order_id not that report's order 409 wrong_order; an undo is never late (stale_time)")
+def _():
+    o = undo_world(); oid = o["order_id"]
+    err(undo(1, oid, 200), 409, "wrong_state")                                   # a courier with no report
+    err(rep(1, {"event": "undo", "at": 200}), 422, "validation_failed")          # order_id missing
+    err(rep(1, {"event": "undo", "order_id": 5, "at": 200}), 422, "validation_failed")
+    err(rep(1, {"event": "undo", "order_id": oid, "at": 200, "x": 1}), 422, "validation_failed")
+    need(report(1, "picked_up", oid, o["ready_at"])[0] == 200, "pickup")
+    err(undo(1, "zz", o["ready_at"] + 5), 409, "wrong_order")
+    need(tick(o["ready_at"] + 100)[0] == 200, "tick")
+    err(undo(1, oid, o["ready_at"] + 99), 409, "stale_time")
+    err(undo(1, "zz", o["ready_at"] + 99), 409, "stale_time")                      # stale before wrong_order
+    need(get_order(oid)[1]["picked_up_at"] == o["ready_at"], "refusals change nothing")
+    r = undo(1, oid, o["ready_at"] + 100)
+    need(r[0] == 200 and set(r[1]) == {"courier", "dispatches", "routes"}, "undo %s" % (r[1],))
+    err(undo(1, oid, o["ready_at"] + 101), 409, "wrong_state")                    # last report was an undo
+    need(offline(1, o["ready_at"] + 102)[0] == 200, "offline")
+    err(undo(1, oid, o["ready_at"] + 103), 409, "wrong_state")                    # last report was offline
+
+@check("S4undo.pickup-taken-back", "Undo of picked_up: the stop is the first stop again; picked_up_at null with the status that follows; the courier is located where it was before that report; it sets out for the stop at the undo's at from there (eta); the stop can be reported again")
+def _():
+    o = undo_world(loc=(13, 12)); oid = o["order_id"]
+    t = o["ready_at"]
+    need(report(1, "picked_up", oid, t)[0] == 200, "pickup")
+    need(get_courier(1)[1]["location"] == {"x": 10, "y": 12}, "at the restaurant after the report")
+    tu = t + 10
+    r = undo(1, oid, tu)
+    need(r[0] == 200, r[1])
+    c = r[1]["courier"]
+    need(c["location"] == {"x": 13, "y": 12} and c["status"] == "to_pickup" and c["route"][0] == {"order_id": oid, "action": "pickup"} and c["order_ids"] == [oid], "courier after the undo: %s" % c)
+    g = get_order(oid)[1]
+    need(g["picked_up_at"] is None and g["status"] == "dispatched" and g["courier_id"] == "c1", "order after the undo: %s" % g)
+    need(g["eta"] == tu + 20 * 3 + 20 * 4 if tu + 60 >= o["ready_at"] else True, "eta: the courier sets out at the undo's at (%d) from (13,12): %s" % (tu, g["eta"]))
+    need(report(1, "picked_up", oid, tu + 60)[0] == 200, "the stop can be reported again")
+    need(get_order(oid)[1]["picked_up_at"] == tu + 60, "picked_up_at")
+    need(report(1, "delivered", oid, tu + 140)[0] == 200, "delivered")
+
+@check("S4undo.delivery-taken-back", "Undo of delivered: the order is held again (in its place in order_ids), its ledger entry is removed, delivered_count goes back down, it is valued as one not delivered, the courier is back where it was; the pay the report added is taken off (a re-delivery pays the same, not double)")
+def _():
+    o = undo_world(loc=(10, 12)); oid = o["order_id"]; price = o["price"]
+    need(report(1, "picked_up", oid, o["ready_at"])[0] == 200, "pickup")
+    td = o["ready_at"] + 80
+    need(report(1, "delivered", oid, td)[0] == 200, "delivered")
+    e = call("GET", "/ledger", token=OPS)[1]["entries"]
+    rests = price * 70 // 100
+    need(len(e) == 1 and e[0]["courier"] == min(600 + 40, price - rests), "ledger before: %s" % e)
+    tu = td + 10
+    r = undo(1, oid, tu)
+    need(r[0] == 200, r[1])
+    c = r[1]["courier"]
+    need(c["order_ids"] == [oid] and c["delivered_count"] == 0 and c["status"] == "to_dropoff" and c["route"] == [{"order_id": oid, "action": "dropoff"}] and c["location"] == {"x": 10, "y": 12}, "courier %s" % c)
+    g = get_order(oid)[1]
+    need(g["status"] == "picked_up" and g["delivered_at"] is None and g["picked_up_at"] == o["ready_at"], "order %s" % g)
+    need(call("GET", "/ledger", token=OPS)[1]["entries"] == [], "ledger entry removed")
+    s = summ()[1]
+    need(s["delivered"] == 0 and s["restaurant_total"] == 0 and s["courier_total"] == 0 and s["platform_total"] == 0 and s["value"] == 0, "summary as not delivered: %s" % s)
+    t2 = tu + 80
+    need(report(1, "delivered", oid, t2)[0] == 200, "delivered again")
+    e = call("GET", "/ledger", token=OPS)[1]["entries"]
+    need(len(e) == 1 and e[0]["courier"] == min(600 + 40, price - rests) and e[0]["order_id"] == oid, "re-delivery pays the same, the undone report's pay was taken off: %s" % e)
+    need(get_courier(1)[1]["delivered_count"] == 1, "delivered_count")
+
+@check("S4undo.as-of", "Undo (as_of): in a read of the past the stop was never made (even between the report and the undo); everything else the undo changes, it changes at its own at")
+def _():
+    o = undo_world(loc=(10, 12)); oid = o["order_id"]
+    need(report(1, "picked_up", oid, o["ready_at"])[0] == 200, "pickup")
+    td = o["ready_at"] + 80
+    need(report(1, "delivered", oid, td)[0] == 200, "delivered")
+    tu = td + 10
+    need(undo(1, oid, tu)[0] == 200, "undo")
+    t2 = tu + 100
+    need(report(1, "delivered", oid, t2)[0] == 200, "delivered again")
+    def at_(t): return call("GET", "/orders/%s?as_of=%d" % (oid, t), token=OPS)[1]
+    for t in (td, td + 5, tu - 1, tu, tu + 50, t2 - 1):
+        x = at_(t)
+        need(x["delivered_at"] is None and x["status"] == "picked_up", "as_of=%d: the delivery was never made: %s" % (t, x))
+        sm = summ("?as_of=%d" % t)[1]
+        need(sm["delivered"] == 0 and sm["courier_total"] == 0, "summary as_of=%d: %s" % (t, sm))
+    x = at_(t2)
+    need(x["delivered_at"] == t2 and x["status"] == "delivered", "as_of the second delivery: %s" % x)
+    need(summ("?as_of=%d" % t2)[1]["delivered"] == 1, "summary as_of the second delivery")
+    # the undone pickup: undo it as well
+    o2 = undo_world(loc=(13, 12)); oid2 = o2["order_id"]
+    need(report(1, "picked_up", oid2, o2["ready_at"])[0] == 200, "pickup")
+    need(undo(1, oid2, o2["ready_at"] + 10)[0] == 200, "undo")
+    for t in (o2["ready_at"], o2["ready_at"] + 5, o2["ready_at"] + 10):
+        x = call("GET", "/orders/%s?as_of=%d" % (oid2, t), token=OPS)[1]
+        need(x["picked_up_at"] is None and x["status"] == "dispatched", "as_of=%d: the pickup was never made: %s" % (t, x))
+
+@check("S4undo.orders-dispatched-since-go-back-to-placed", "Undo: every order dispatched to the courier in the response to the report taken back or since goes back to placed (courier_id and dispatched_at null again), as when a courier goes offline; it may be dispatched again, at the undo's at")
+def _():
+    rst(ncouriers=1, caps=[3], locs=[(10, 12)])
+    a = ok_order(place(100, drop=D1))
+    if not a["dispatches"]: raise Skip("a not dispatched")
+    oa = a["order"]
+    need(report(1, "picked_up", oa["order_id"], oa["ready_at"])[0] == 200, "pickup a")
+    b = place(oa["ready_at"] + 5, drop=(14, 13))
+    if b[0] == 409 or not b[1]["dispatches"]: raise Skip("b not dispatched to the courier after the stop")
+    ob = b[1]["order"]
+    need(get_order(ob["order_id"])[1]["dispatched_at"] == oa["ready_at"] + 5, "b dispatched")
+    tu = oa["ready_at"] + 20
+    r = undo(1, oa["order_id"], tu)
+    need(r[0] == 200, r[1])
+    g = get_order(ob["order_id"])[1]
+    if g["status"] == "placed":
+        need(g["courier_id"] is None and g["dispatched_at"] is None, "b back to placed: %s" % g)
+    else:
+        need(g["dispatched_at"] == tu and any(d["order_id"] == ob["order_id"] for d in r[1]["dispatches"]), "b dispatched again at the undo's at, in its response: %s %s" % (g, r[1]["dispatches"]))
+    c = get_courier(1)[1]
+    need(c["route"][0] == {"order_id": oa["order_id"], "action": "pickup"}, "the taken-back stop is first: %s" % c["route"])
+
+@check("S4undo.must-start-until-reported", "Undo: the courier is on its way to the stop again: no response routes it with another first stop until the stop is reported (route items in every response after the undo)")
+def _():
+    rst(ncouriers=1, caps=[3], locs=[(10, 12)])
+    a = ok_order(place(100, drop=D1))
+    if not a["dispatches"]: raise Skip("a not dispatched")
+    oa = a["order"]; oid = oa["order_id"]
+    need(report(1, "picked_up", oid, oa["ready_at"])[0] == 200, "pickup")
+    r = undo(1, oid, oa["ready_at"] + 20)
+    need(r[0] == 200, r[1])
+    first = {"order_id": oid, "action": "pickup"}
+    for it in r[1]["routes"]:
+        need(it["courier_id"] != "c1" or it["stops"][0] == first, "undo response routes c1 with another first stop: %s" % it)
+    for k in range(6):
+        t = oa["ready_at"] + 40 + 30 * k
+        x = place(t, drop=(14, 12 + k)) if k % 2 == 0 else tick(t)
+        if x[0] in (200, 201):
+            for it in x[1]["routes"]:
+                need(it["courier_id"] != "c1" or it["stops"][0] == first, "response %d routes c1 with another first stop than the taken-back stop: %s" % (k, it))
+            need(get_courier(1)[1]["route"][0] == first, "the first stop stays %s" % get_courier(1)[1]["route"])
+
+@check("S4undo.second-pickup-taken-back", "Undo of second_picked_up (two-restaurant order): second_picked_up_at null again, the order stays dispatched, the courier is located where it was before that report and the stop is first again")
+def _():
+    j = two(at=100, locs=[(10, 12)])
+    if not j["dispatches"]: raise Skip("not dispatched at once")
+    o = j["order"]; oid = o["order_id"]
+    # make the second pickup the first report: only if the route starts with it; otherwise report the first pickup, then undo the second afterwards
+    t = 100
+    r0 = route_of(1)
+    pos = (10, 12); done = []
+    for st in r0[:2]:
+        tgt = LOC["r1"] if st["action"] == "pickup" else LOC["r3"]
+        t = max(t + 20 * d(pos, tgt), o["ready_at"] if st["action"] == "pickup" else o["second_ready_at"]); before = pos; pos = tgt
+        ev = "picked_up" if st["action"] == "pickup" else "second_picked_up"
+        need(rep(1, {"event": ev, "order_id": oid, "at": t})[0] == 200, "%s" % ev)
+        done.append((st["action"], ev, t, before))
+    act, ev, tt, before = done[-1]
+    need(get_order(oid)[1]["status"] == "picked_up", "both pickups made")
+    tu = tt + 5
+    r = undo(1, oid, tu)
+    need(r[0] == 200, r[1])
+    c = r[1]["courier"]
+    need(c["location"] == {"x": before[0], "y": before[1]} and c["route"][0] == {"order_id": oid, "action": act}, "courier after the undo: %s (before %s)" % (c, before))
+    g = get_order(oid)[1]
+    key = "picked_up_at" if act == "pickup" else "second_picked_up_at"
+    need(g[key] is None and g["status"] == "dispatched", "order %s" % g)
