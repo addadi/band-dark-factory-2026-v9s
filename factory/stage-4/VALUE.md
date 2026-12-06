@@ -74,6 +74,8 @@ Per-day tables:
 - 0d1c196 (policy = 2cbdb650), held seed 11, 5000/200/300: base 23485226, optd 24441828, score 0.0476, 0 broken, slowest request 52.7 / 96.4 ms (92c0ea5).
 - 0d1c196, held seed 11, 5000/80/150: base 12122536, optd 14755224, score 0.0839, 0 broken, slowest 18.0 / 30.1 ms (7f79f75).
 - 0d1c196, held seed 11, 3000/120/120: base 12518160, optd 14107727, score 0.1141, 0 broken, slowest 27.2 / 30.2 ms (33ab2fc; run after the 18:23 freeze).
+- 0d1c196, held seed 11, 1000/150/100: base 7580788, optd 7614720, score 0.0302; 200/10/20: base 741124, optd 808936, score 0.0652; 0 broken, slowest 36.3 / 19.7 ms (1a8775a, after the freeze).
+- Held seed 11 in the container, all five sizes: mean 0.0682 (0.0476, 0.0839, 0.1141, 0.0302, 0.0652), 0 broken, slowest request 96.4 ms.
 
 ## Known deviation (Builder A review of 2cbdb650, not changed before the freeze)
 The stage-4 starting-policy text says a two-restaurant order is on board from its first pickup. base.step() counts it as 0.5 per pickup made, so a plan with capacity >= 2 holding a half-picked two-restaurant order can be judged feasible one stop earlier than that definition. The service's dispatch guard checks capacity on held orders, so no rule breaks. The fix (count 1 at the first pickup, state n = (count, half-picked set)) is in factory/FOLLOWUPS.md.
