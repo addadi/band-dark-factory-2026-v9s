@@ -2,6 +2,7 @@
 import json
 import os
 import threading
+import time
 
 FORMAT = "dispatch-export-v1"
 
@@ -54,7 +55,12 @@ def parse_export(doc, state_cls):
 
 
 class Store:
-    COMPACT_AFTER = int(os.environ.get("DISPATCH_COMPACT_AFTER", "20000"))
+    COMPACT_AFTER = int(os.environ.get("DISPATCH_COMPACT_AFTER", "100000"))
+    # DISPATCH_FSYNC=1: answer only after fsync (power-loss safe, but one disk stall delays every
+    # response). Default: a response leaves after write(2) (survives kill -9 / container restart,
+    # the kernel keeps the page cache) and a background thread fsyncs within FLUSH_SECONDS.
+    SYNC_BEFORE_RESPONSE = os.environ.get("DISPATCH_FSYNC") == "1"
+    FLUSH_SECONDS = 0.05
 
     def __init__(self, data_dir):
         self.dir = data_dir
@@ -108,6 +114,7 @@ class Store:
                     os.fsync(f.fileno())
         self.fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
         self._fsync_dir()
+        self.start_flusher()
         return state, idem
 
     def _fsync_dir(self):
@@ -131,9 +138,29 @@ class Store:
         self.written += 1
         return self.written
 
+    def start_flusher(self):
+        if not self.SYNC_BEFORE_RESPONSE:
+            threading.Thread(target=self._flusher, daemon=True).start()
+
+    def _flusher(self):
+        while True:
+            time.sleep(self.FLUSH_SECONDS)
+            if self.synced < self.written:
+                try:
+                    self._sync()
+                except OSError:
+                    pass
+
+    def _sync(self):
+        with self.sync_lock:
+            target = self.written
+            os.fsync(self.fd)
+            self.synced = max(self.synced, target)
+
     def wait_durable(self, seq):
-        """Group commit: one fsync makes every line written so far durable."""
-        if self.synced >= seq:
+        """Group commit: one fsync makes every line written so far durable (only when
+        SYNC_BEFORE_RESPONSE; otherwise the line is already in the kernel and the flusher syncs)."""
+        if not self.SYNC_BEFORE_RESPONSE or self.synced >= seq:
             return
         with self.sync_lock:
             if self.synced >= seq:

@@ -333,6 +333,33 @@ class Transfer(Inproc):
         self.assertEqual(c.call("GET", "/_test/export"), before)
 
 
+class FsyncOffResponsePath(Inproc):
+    """R1-9: a stalled disk sync never delays a response; the record is already in the kernel."""
+
+    def test_stalled_fsync_does_not_delay_responses(self):
+        c = self.start()
+        c.reset()
+        real = os.fsync
+
+        def slow(fd):
+            time.sleep(1.5)
+            return real(fd)
+        os.fsync = slow
+        try:
+            worst = 0
+            for i in range(10):
+                t = time.time()
+                st, _ = c.call("POST", "/ticks", {"at": 10 + i}, "tops", "s%d" % i)
+                worst = max(worst, time.time() - t)
+                self.assertEqual(st, 200)
+            self.assertLess(worst, 0.3)
+            # the lines are in the file already (readable by another process) although no sync ran
+            with open(os.path.join(self.data, "journal.jsonl"), "rb") as f:
+                self.assertEqual(len(f.read().splitlines()), 11)
+        finally:
+            os.fsync = real
+
+
 class Kill9(unittest.TestCase):
     def test_kill9_mid_day(self):
         os.makedirs("/var/tmp/sx-builder-a", exist_ok=True)

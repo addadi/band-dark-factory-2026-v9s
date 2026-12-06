@@ -7,8 +7,8 @@ docker run --rm -e PORT=8080 -p 8080:8080 dispatch-s1
 
 Check: `curl http://localhost:8080/health`.
 
-State is journaled under `/data` inside the container (`journal.jsonl`, fsynced before each
-response) and survives `docker restart` / `docker kill` + `docker start`. To keep it across
+State is journaled under `/data` inside the container (`journal.jsonl`, written to the OS before each
+response and fsynced in the background) and survives `docker restart` / `docker kill` + `docker start`. To keep it across
 container removal, add `-v dispatch-data:/data`.
 
 Env: `PORT` (default 8080), `DATA_DIR` (default `/data`).
