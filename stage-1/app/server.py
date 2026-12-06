@@ -205,7 +205,7 @@ class Service:
         if name == "orders_list":
             return st.list_orders(validate.orders_query(query, st.has_order))
         if name == "ledger":
-            return st.ledger(validate.ledger_query(query, st.has_ledger_entry))
+            return st.ledger(validate.ledger_query(query, st.has_ledger))
         if name == "summary":
             return st.summary()
         # 4. body
