@@ -135,9 +135,7 @@ class Service:
 
     # -- /_test -----------------------------------------------------------
     def _test_reset(self, raw):
-        body = parse_json(raw)
-        validate.reset(body)
-        state = domain.State.from_reset(body)
+        state = domain.State.from_reset(validate.reset(parse_json(raw)))
         self._replace(state, {})
         return 204, None
 
