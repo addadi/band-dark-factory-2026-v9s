@@ -26,3 +26,6 @@
   planned measurement. Next stage: play one full-volume HTTP day as soon as the service runs.
 - Carry over: optb (MU=1, B0=1500) is the floor for stage 2. Re-measure it first (item 0). Its
   sealed seeds 21/22 have lab numbers only.
+- Sealed container rows (Evaluator, f9377e63) ended up 10/10 with none broken, slowest 45.1 ms.
+  Every value equals my lab's sealed table. The lab is trustworthy for ranking; the container
+  run is only needed as the proof of no broken days and latency.
