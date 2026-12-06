@@ -71,6 +71,7 @@ Per-day tables:
 
 ## Container (Evaluator, same revision, one day per call)
 - 2cbdb650: base full11 broken on the first order (422 `second_restaurant_id`). B1–B3 were not in yet, so that pair cannot be scored (53e1840).
+- 0d1c196 (policy = 2cbdb650), held seed 11, 5000/200/300: base 23485226, optd 24441828, score 0.0476, 0 broken, slowest request 52.7 / 96.4 ms (92c0ea5).
 
 ## Known deviation (Builder A review of 2cbdb650, not changed before the freeze)
 The stage-4 starting-policy text says a two-restaurant order is on board from its first pickup. base.step() counts it as 0.5 per pickup made, so a plan with capacity >= 2 holding a half-picked two-restaurant order can be judged feasible one stop earlier than that definition. The service's dispatch guard checks capacity on held orders, so no rule breaks. The fix (count 1 at the first pickup, state n = (count, half-picked set)) is in factory/FOLLOWUPS.md.
