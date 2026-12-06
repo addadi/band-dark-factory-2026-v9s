@@ -3,7 +3,7 @@
   ready times) exceeds B0 s, an insertion is charged MU agorot per busy second it adds;
 - exact re-sequencing (optc) of the courier that took the new order and of the courier whose
   report this request is;
-- hybrid (computed per request from the view): when the fleet is not congested a plan is
+- hybrid (OPTD_HYBRID=1; off by default, measured worse on stage-4 days; computed per request): when the fleet is not congested a plan is
   re-sequenced only for a strict value gain; when congested, also for an earlier finish.
 Offline and undo re-tries use the same charge."""
 import os
@@ -12,7 +12,7 @@ from . import base, optc
 
 MU = float(os.environ.get("OPTD_MU", "1"))
 B0 = float(os.environ.get("OPTD_B0", "2000"))
-HYBRID = os.environ.get("OPTD_HYBRID", "1") == "1"
+HYBRID = os.environ.get("OPTD_HYBRID", "0") == "1"  # off: stage-4 lab tune 0.0983 vs 0.0847 on, held 0.0882 vs 0.0814
 
 
 def decide(view, event, deadline=None, mu_on=True, hybrid=None):
