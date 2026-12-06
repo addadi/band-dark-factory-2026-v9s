@@ -44,3 +44,14 @@
   the deadline in one message, and resend when the candidate changes.
 - Carry-over to stage 3 (Builder A's review nit): optb.best_insertion, which optc uses, never checks
   the deadline. Add a per-courier time.monotonic() check that raises Overrun as the first change.
+
+### Stage 2 time sinks (recorded after the 16:49 freeze)
+- Container proof came last: one full-volume play takes ~400 s in the container, so the 10-minute
+  tool limit allows one mode per call, and only one optc day landed before the freeze. Next stage:
+  brief the Evaluator with item 0 at T+5 (one day per call, the full size first, base and candidate
+  at the same revision) and replace the revision in one message when the candidate changes.
+- Comparing against a base row from an older revision nearly shipped base (the Lead's 16:46 PLAN,
+  later withdrawn). Every RESULT must cite base and candidate at the same domain revision, or state
+  the lab's base at that revision next to the container row.
+- The 1 s host miss cost ~15 min of investigation outside my files (the cause was gen-2 GC, fixed by
+  A6). Instrument once with per-phase timing and gc callbacks before guessing at locks.
