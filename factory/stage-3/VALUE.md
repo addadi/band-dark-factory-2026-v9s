@@ -37,8 +37,8 @@ It holds (> base), so the selector default would be optc; optd replaces it.
 | base (O1) | stage-3 starting policy | 0 | 0 | 0 | 21.2 ms |
 | optc | stage-2 ship: end-time congestion charge + exact re-sequencing | 0.0768 | 0.0480 | – | 36.5 ms |
 | optc, MU=0 | re-sequencing only | 0.0424 | – | – | |
-| **optd** | busy-time congestion charge + exact re-sequencing | **0.1279** | **0.0781** | **0.0894** | 49.1 ms |
-| **optd hybrid (shipped, 29f26aec)** | as optd; uncongested → re-sequence only for strict value gain | **0.1300** | **0.0825** | **0.1030** (min 0.0219) | 51.6 ms |
+| **optd (shipped, frozen at cd6ea07)** | busy-time congestion charge + exact re-sequencing | **0.1279** | **0.0781** | **0.0894** | 49.1 ms |
+| optd hybrid (29f26aec, after the 17:25 freeze; removed by R3-6, carried to stage 4) | as optd; uncongested → re-sequence only for strict value gain | 0.1300 | 0.0825 | 0.1030 (min 0.0219) | 51.6 ms |
 | optd, MIN_GAIN=1 | re-sequence only on strict value gain | 0.1241 | – | – | |
 | optd, MU=2 / MU=0.5 / B0=1000 / B0=3000 | charge settings | 0.0825 / 0.1113 / 0.1060 / 0.0769 | – | – | |
 
@@ -51,12 +51,13 @@ The light-day loss comes from re-sequencing; without it, optd equals base on tho
 
 Per-day tables: optimizer/held-optd.txt, optimizer/sealed-optd.txt, optimizer/held-optc.txt, optimizer/base-rows.txt.
 
-## Final candidate
-optd at 29f26aecb9f3a5d000d18c274b0bfe1fb6ca3884 (hybrid default). Rows: optimizer/held-optd-hybrid.txt, optimizer/sealed-optd-hybrid.txt.
-The sealed set was looked at twice: once for optd at 5987d5e (0.0894), and once for the final hybrid (0.1030), after the change was chosen on tune and held.
+## Shipped candidate
+optd as frozen at cd6ea071b9e4e95ff601f04e6fd94fe7b16255f4 (policy behaviour = fbb7cad6 = 5987d5e2; hybrid off). Rows: optimizer/held-optd.txt, optimizer/sealed-optd.txt.
+The hybrid (29f26aec) came after the freeze and was restored away by R3-6 (f58e6b3). Its rows, optimizer/held-optd-hybrid.txt and optimizer/sealed-optd-hybrid.txt, are evidence for stage 4.
 
 ## Container (Evaluator, same revision, one day per call)
 - 64bd5a6, held seed 11, 5000/200/300: base 24199851, optd 27750564, score 0.1831, 0 broken, slowest request 136.0 / 119.5 ms (af174b5).
+- 64bd5a6, held seed 11, 5000/80/150: base 13440338, optd 16412344, score 0.0995, 0 broken, slowest 70.1 / 66.5 ms (be74b24).
 
 ## Latency
 The answer-time guard is 0.35 s, after which the service falls back to base. Slowest optd decision in the lab across all held and sealed days: 49.1 ms. optd.best_insertion and optb.best_insertion raise Overrun once the deadline has passed.
