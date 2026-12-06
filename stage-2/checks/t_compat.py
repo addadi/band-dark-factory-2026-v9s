@@ -136,7 +136,8 @@ def _():
         err(tick(0), 409, "stale_time")
         # responses completed before the export are repeated exactly
         for method, path, body, token, key, st, bd in keys:
-            r = call(method, path, body, token, headers={"Idempotency-Key": key})
+            with quiet():
+                r = call(method, path, body, token, headers={"Idempotency-Key": key})
             need(r[0] == st and r[1] == bd, "stored response for key %s repeated differently: %s %s vs %s %s" % (key, r[0], r[1], st, bd))
         # the same key with a different body is still a reuse
         err(call("POST", "/ticks", {"at": 9999}, OPS, headers={"Idempotency-Key": "c1-t0"}), 409, "idempotency_key_reuse")

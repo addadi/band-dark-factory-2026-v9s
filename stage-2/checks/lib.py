@@ -213,6 +213,13 @@ class using:
         BASE = self.old; _QUIET[0] = False
         return False
 
+class quiet:
+    """no stage-2 monitor/replay on the responses inside (repeats of stage-1 responses carry no routes, by design)"""
+    def __enter__(self): _QUIET[0] = True
+    def __exit__(self, *a):
+        _QUIET[0] = False
+        return False
+
 def set_base(url):
     global BASE
     u = urllib.parse.urlparse(url)
