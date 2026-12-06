@@ -1,5 +1,5 @@
 """§2 restart, §11 export/import."""
-import os, subprocess, json
+import os, subprocess, json, threading, time
 from lib import *
 from t_money import run_order
 
@@ -213,3 +213,76 @@ def _():
     a = export(); b = export()
     need(a == b, "two exports of an unchanged service differ")
     need(call("GET", "/_test/export")[0] == 200, "export")
+
+@check("R2.restart-under-load", "§2 An abrupt restart under concurrent load: every response the service sent (writes AND reads) stays true after it")
+def _():
+    if not os.environ.get("DISPATCH_RESTART_CMD"):
+        raise Skip("needs DISPATCH_RESTART_CMD")
+    b = reset_body(ncouriers=0)
+    for i in range(1, 41):
+        b["couriers"].append({"courier_id": "c%d" % i, "location": {"x": (i * 9) % 400, "y": (i * 31) % 400}, "token": ctok(i)})
+    need(call("POST", "/_test/reset", b)[0] == 204, "reset")
+    stop = threading.Event()
+    placed = []; seen_orders = {}; seen_at = [0]; lock = threading.Lock()
+    clock = [100]
+    def writer(k):
+        i = 0
+        while not stop.is_set():
+            i += 1
+            try:
+                with lock:
+                    clock[0] += 1; at = clock[0]
+                r = place(at, rid="r%d" % (1 + (i + k) % 3), drop=((i * 13 + k) % 400, (i * 7) % 400), price=1500 + i, cust=1 + k % 2)
+            except Exception:
+                return
+            if r[0] == 201:
+                with lock: placed.append(r[1])
+    def reader():
+        while not stop.is_set():
+            try:
+                r = call("GET", "/orders?limit=200", token=OPS)
+                s = call("GET", "/summary", token=OPS)
+            except Exception:
+                return
+            with lock:
+                if r[0] == 200:
+                    for o in r[1]["orders"]: seen_orders[o["order_id"]] = o
+                if s[0] == 200: seen_at[0] = max(seen_at[0], s[1]["at"])
+    ts = [threading.Thread(target=writer, args=(k,)) for k in range(8)] + [threading.Thread(target=reader) for _ in range(3)]
+    [t.start() for t in ts]
+    time.sleep(2.0)
+    restart_cmd = os.environ["DISPATCH_RESTART_CMD"]
+    subprocess.run(restart_cmd, shell=True, check=True, timeout=120)
+    stop.set(); [t.join(timeout=30) for t in ts]
+    for _ in range(120):
+        try:
+            if call("GET", "/health")[0] == 200: break
+        except Exception: pass
+        time.sleep(0.5)
+    need(len(placed) > 20, "load did not run (%d orders)" % len(placed))
+    after = {o["order_id"]: o for o in call("GET", "/orders?limit=200", token=OPS)[1]["orders"]}
+    # orders list is capped at 200 per page; page through
+    allo = {}; q = "/orders?limit=200"; 
+    while True:
+        j = call("GET", q, token=OPS)[1]
+        for o in j["orders"]: allo[o["order_id"]] = o
+        if not j["has_more"]: break
+        q = "/orders?limit=200&after=" + j["orders"][-1]["order_id"]
+    for r in placed:
+        o = r["order"]
+        need(o["order_id"] in allo, "an accepted order (201 sent) is lost after the restart: %s" % o["order_id"])
+        a = allo[o["order_id"]]
+        need(a["placed_at"] == o["placed_at"] and a["promised_by"] == o["promised_by"] and a["price"] == o["price"], "order changed %s vs %s" % (a, o))
+        for d in r["dispatches"]:
+            x = allo[d["order_id"]]
+            need(x["courier_id"] == d["courier_id"] and x["status"] != "placed", "dispatch sent in a response is not true after restart: %s -> %s" % (d, x))
+    for oid, o in seen_orders.items():
+        need(oid in allo, "an order a GET returned before the kill is gone after it: %s" % oid)
+        need(allo[oid]["status"] == o["status"] or o["status"] == "placed" and allo[oid]["status"] != "placed",
+             "state regressed: before %s after %s" % (o, allo[oid]))
+    need(call("GET", "/summary", token=OPS)[1]["at"] >= seen_at[0], "summary.at went back after restart")
+    cs = [get_courier(i)[1] for i in range(1, 41)]
+    busy = {c["order_id"]: c["courier_id"] for c in cs if c["status"] != "idle"}
+    for oid, a in allo.items():
+        if a["status"] == "dispatched":
+            need(busy.get(oid) == a["courier_id"], "order %s dispatched to %s but courier record says %s" % (oid, a["courier_id"], busy.get(oid)))
