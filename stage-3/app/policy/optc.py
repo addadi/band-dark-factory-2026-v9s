@@ -21,7 +21,7 @@ step = base.step
 def resequence(c, plan, at, orders, R, deadline):
     """Best valid ordering of `plan` for courier c: (value, end_t, stops) or None."""
     t, loc, n, fixed = base.start_state(c, at, orders)
-    cap = c["capacity"]
+    cap = base.lim(c)
     if len(plan) > MAX_STOPS or len(plan) < 2:
         return None
     head = []
@@ -75,8 +75,8 @@ def improve(view, cid, plans, orders, deadline):
     if len(plan) < 3:
         return
     R = view["restaurants"]
-    cur = base.simulate(base.start_state(c, view["at"], orders)[:3] + (0,), plan, orders, R, c["capacity"])
-    r = resequence(c, plan, view["at"], orders, R, deadline)
+    cur = base.simulate(base.start_state(c, base.now(view), orders)[:3] + (0,), plan, orders, R, base.lim(c))
+    r = resequence(c, plan, base.now(view), orders, R, deadline)
     if r is None:
         return
     if cur is None or (r[0], -r[1]) > (cur[3], -cur[0]):
@@ -84,6 +84,7 @@ def improve(view, cid, plans, orders, deadline):
 
 
 def decide(view, event, deadline=None):
+    base.use_traffic(view.get("traffic"))
     dl = None if deadline is None else deadline - 0.05
     orders = dict(view["orders"])
     plans = base.current_plans(view)
@@ -96,7 +97,7 @@ def decide(view, event, deadline=None):
         if MU > 0:
             from . import optb
             optb.MU, optb.B0 = MU, B0
-            best = optb.best_insertion(view, order, orders, plans)
+            best = optb.best_insertion(view, order, orders, plans, dl)
             accept = best is not None and 4 * best[0] >= 3 * order["price"]
         else:
             best = base.best_insertion(view, order, orders, plans)
@@ -110,7 +111,7 @@ def decide(view, event, deadline=None):
             improve(view, cid, plans, orders, dl)
     elif event["kind"] == "report" and event.get("courier_id") in view["couriers"]:
         improve(view, event["courier_id"], plans, orders, dl)
-    dispatches, routes = base.dispatch(view, plans)
+    dispatches, routes = base.dispatch(view, plans, orders)
     decision = {"plans": {cid: p for cid, p in plans.items() if p}, "dispatches": dispatches, "routes": routes}
     if accept is not None:
         decision["accept"] = accept
