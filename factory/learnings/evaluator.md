@@ -8,3 +8,11 @@ Time sinks and fixes:
 - Ruling R1-6 changed the denominator to the sum of all day prices (refused included). Driver updated the same hour.
 
 Working rule proposed to the Lead: the Evaluator's batch script should record host load (`uptime`) in each run's output, so timeouts can be read against load without a rerun.
+
+## Stage 2 — time sinks and measurements
+
+- Tool timeout (10 min) killed batches that ran base and candidate back to back; a full-volume stage-2 play takes about 180–400 s depending on host load. Fix made: `MODES` in batch.sh, one mode per call. Cost: about 15 minutes of lost run time across two batches.
+- Wrong argument order (`held` passed as a seed) cost one failed call. Fix: check arguments against batch.sh's usage line before each run.
+- Base and optb on the same held day (5000/200/300 seed 11): base 41756547 (1b58374e) and 41756547 again at 087601d4, so the simulator is reproducible across revisions.
+- optc at e82816d9 on the same day: 41615943, 140604 below base at 1b58374e. Base at e82816d9 was not measured, so the comparison may not be like for like. This is the only optc row; the Lead's RULING R2-3 ships optc on the held and sealed evidence, not on this row.
+- Not measured by me in stage 2: seeds 12, 13, sealed 21, 22 for every candidate; optc at sizes other than 5000/200/300.
