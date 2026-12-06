@@ -18,3 +18,9 @@
 - Two copy-tests of the whole domain took longer than the code: write the day-replay test (simulated courier app + every §1 invariant per response) first, then the code; it found the plan/route cases at once.
 - Stage-1 helper tests (tests/a) assert response shapes; when a response shape grows, grep the partner's tests for the old shape before READY.
 - Full-volume in-process check (5000 orders / 200 couriers, capacity 1-4, real v2 base): slowest request 24.5 ms; run it as soon as the policy lands (perf2.py in /var/tmp/sx-builder-b, not committed).
+
+## Stage 2 time sinks (recorded at freeze)
+- ~8 min: the 1 s outlier. Per-request timing split by phase plus gc callbacks named it in one run (gen-2 GC 110-151 ms, landing in a random phase); guessing at lock/fsync first would have cost more. Next stage: run a full-volume day with the gc callback + phase timer wrapper (/var/tmp/sx-builder-b/prof_main.py) the moment the first runnable build lands, before any partner optimises the policy.
+- ~5 min: tests written for the old stage-1 tick shape in tests/a broke when responses grew `routes`; grep the partner's tests for a response shape before READY.
+- ~3 min: plan sanitiser dropped a whole plan for one stale stop (found by the Optimizer through a value difference, not a check): when a guard discards state, test the partial-validity case, not only the all-valid and all-invalid cases.
+- Working rule proposed: a full-volume HTTP day with per-phase timing and gc pauses is part of the first runnable build's READY, not a later measurement.
