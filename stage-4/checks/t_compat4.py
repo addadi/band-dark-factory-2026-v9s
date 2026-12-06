@@ -7,7 +7,7 @@ from lib import *
 import t_compat
 from t_compat import Stage1, strip, lstrip, sstrip
 import t_compat3
-from t_s4 import LOC, d, D1
+from t_s4 import LOC, d, D1, rst, cancel, offline, undo, rep
 
 STAGE3 = os.environ.get("STAGE3_DIR") or os.path.normpath(os.path.join(t_compat.HERE, "..", "..", "stage-3"))
 NEW4 = ("cancelled_at", "second_restaurant_id", "second_ready_at", "second_picked_up_at")
@@ -65,7 +65,7 @@ def build_day_s3(url, with_scheduled=True):
         asof = {}
         mx = views["summary"]["at"]
         for t in (0, 300, 700, mx // 2, mx):
-            asof[t] = (call("GET", "/summary?as_of=%d" % t, token=OPS)[1], [call("GET", "/orders/%s?as_of=%d" % (o["order_id"], t), token=OPS)[1] for o in views["orders"]["orders"]])
+            asof[t] = (call("GET", "/summary?as_of=%d" % t, token=OPS)[1], [(o["order_id"], call("GET", "/orders/%s?as_of=%d" % (o["order_id"], t), token=OPS)[1]) for o in views["orders"]["orders"]])
     return doc, keys, views, asof
 
 @check("S4up.stage3-export-imports-and-day-continues", "Upgrades: POST /_test/import accepts a document exported by the stage-3 service: orders (scheduled_for and eta included), ledger, summary, couriers (shift too), traffic, as_of history, the clock, the courier's previous report and the stored responses are as exported; nothing cancelled, nobody offline, no second restaurant")
@@ -82,10 +82,11 @@ def _():
     need([{k: v for k, v in c.items() if k != "offline"} for c in cs] == views["couriers"], "couriers (capacity, order_ids, route, shift) differ after import")
     for t, (s, orders) in asof.items():
         need(sstrip(call("GET", "/summary?as_of=%d" % t, token=OPS)[1]) == s, "summary as_of=%d differs after import" % t)
-        for o in orders:
-            g = call("GET", "/orders/%s?as_of=%d" % (o["order_id"], t), token=OPS)
-            if g[0] == 404 and o.get("error"): continue
-            need(g[0] == 200 and {k: v for k, v in g[1].items() if k not in NEW4} == o, "order %s as_of=%d differs after import: %s vs %s" % (o.get("order_id"), t, g[1], o))
+        for oid, o in orders:
+            g = call("GET", "/orders/%s?as_of=%d" % (oid, t), token=OPS)
+            if o.get("error"):
+                need(g[0] == 404, "order %s as_of=%d: expected 404 as exported, got %s %s" % (oid, t, g[0], g[1])); continue
+            need(g[0] == 200 and {k: v for k, v in g[1].items() if k not in NEW4} == o, "order %s as_of=%d differs after import: %s vs %s" % (oid, t, g[1], o))
     for method, path, body, token, key, st, bd in keys:
         with quiet():
             r = call(method, path, body, token, headers={"Idempotency-Key": key})
@@ -148,7 +149,7 @@ def _():
     def snap():
         return {"orders": call("GET", "/orders?limit=200", token=OPS)[1], "couriers": call("GET", "/couriers", token=OPS)[1], "summary": call("GET", "/summary", token=OPS)[1],
                 "ledger": call("GET", "/ledger", token=OPS)[1],
-                "asof": {t_: (call("GET", "/summary?as_of=%d" % t_, token=OPS)[1], [call("GET", "/orders/%s?as_of=%d" % (o["order_id"], t_), token=OPS) for o in orders]) for t_ in (0, 105, 110, td, td + 5, td + 50, mx)}}
+                "asof": {t_: (call("GET", "/summary?as_of=%d" % t_, token=OPS)[1], [call("GET", "/orders/%s?as_of=%d" % (o["order_id"], t_), token=OPS)[:2] for o in orders]) for t_ in (0, 105, 110, td, td + 5, td + 50, mx)}}
     before = snap()
     doc = call("GET", "/_test/export")[1]
     need(doc is not None, "export")
@@ -167,4 +168,4 @@ def _():
         for dd in tick(t_)[1]["dispatches"]:
             need(dd["courier_id"] != "c%d" % off, "dispatch to the offline courier after the import")
     if cancelled:
-        err(call("POST", "/orders/%s/cancel" % cancelled, {"at": mx + 2}, utok(1)), 409, "too_late")
+        err(call("POST", "/orders/%s/cancel" % cancelled, {"at": mx + 5000}, utok(1)), 409, "too_late")

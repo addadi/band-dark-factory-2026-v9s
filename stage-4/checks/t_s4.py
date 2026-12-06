@@ -297,6 +297,7 @@ def _():
             rt = rate(tab, ready)
             want = ready + rt * d(LOC[first], LOC[second]) + rt * d(LOC[second], drop) + 900
             need(o["promised_by"] == want, "%s+%s at %d traffic %s: promised_by %s expected %d" % (first, second, at, tab, o["promised_by"], want))
+    rst(ncouriers=1)
     j = ok_order(place(100, drop=drop))
     o = j["order"]
     need(o["second_restaurant_id"] is None and o["second_ready_at"] is None and o["second_picked_up_at"] is None and o["cancelled_at"] is None, "null for a one-restaurant order: %s" % o)

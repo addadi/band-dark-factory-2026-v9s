@@ -233,6 +233,8 @@ class Sim4(Sim3):
 
     def exp_summary(self, t):
         s = Sim3.exp_summary(self, t)
+        led = [e for e in self.ledger if self.orders[e["order_id"]]["delivered_at"] <= t]
+        s["restaurant_total"] = sum(e["restaurant"] + e["second_restaurant"] for e in led)
         s["cancelled"] = sum(1 for x in self.orders.values() if x["placed_at"] <= t and x["cancelled_at"] is not None and x["cancelled_at"] <= t)
         return s
 

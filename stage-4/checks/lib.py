@@ -49,7 +49,7 @@ def monitor(method, path, status, j, rh):
         if set(c) != COURIER_KEYS: continue          # reported by the key check below
         r = c["route"]
         if isinstance(r, list):
-            if c["status"] != ("idle" if not r else ("to_pickup" if r[0]["action"] == "pickup" else "to_dropoff")): v("courier status vs route %s" % c)
+            if c["status"] != ("idle" if not r else ("to_pickup" if r[0]["action"] in ("pickup", "second_pickup") else "to_dropoff")): v("courier status vs route %s" % c)
             if c["order_id"] != (r[0]["order_id"] if r else None): v("courier order_id vs route %s" % c)
             if not isinstance(c["capacity"], int) or not 1 <= c["capacity"] <= 4 or len(c["order_ids"]) > c["capacity"]: v("holds more than capacity / bad capacity %s" % c)
             held = set(c["order_ids"])
@@ -288,7 +288,7 @@ def fresh_key():
     return _RUN + str(_KEYN[0])
 
 def needs_key(method, path):
-    return method == "POST" and (path == "/orders" or path == "/ticks" or (path.startswith("/couriers/") and path.endswith("/reports")))
+    return method == "POST" and (path == "/orders" or path == "/ticks" or (path.startswith("/couriers/") and path.endswith("/reports")) or (path.startswith("/orders/") and path.endswith("/cancel")))
 
 def call(method, path, body=None, token=None, headers=None, raw=None, timeout=12.0, nokey=False):
     """Returns (status, parsed_json_or_None, headers_dict, elapsed)."""

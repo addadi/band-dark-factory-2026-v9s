@@ -155,7 +155,7 @@ class Sim:
                 rx, ry, _ = self.rl[m["rid"]]
                 a, b, c = money(m["price"], rx, ry, m["drop"][0], m["drop"][1])
                 need(e == {"order_id": e["order_id"], "courier_id": "c%d" % m["courier"], "restaurant_id": m["rid"], "price": m["price"],
-                           "restaurant": a, "courier": b, "platform": c}, "ledger entry %s" % e)
+                           "restaurant": a, "courier": b, "platform": c, "second_restaurant_id": None, "second_restaurant": 0}, "ledger entry %s" % e)
         for c, (st, oid) in self.cstate.items():
             j = get_courier(c)[1]
             need(j["status"] == st and j["order_id"] == oid, "courier c%d %s vs model %s" % (c, j, self.cstate[c]))
