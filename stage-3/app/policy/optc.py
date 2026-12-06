@@ -83,7 +83,7 @@ def improve(view, cid, plans, orders, deadline):
         plans[cid] = r[2]
 
 
-def decide(view, event, deadline=None):
+def decide(view, event, deadline=None, ins=None):
     base.use_traffic(view.get("traffic"))
     dl = None if deadline is None else deadline - 0.05
     orders = dict(view["orders"])
@@ -94,7 +94,10 @@ def decide(view, event, deadline=None):
         order.setdefault("picked_up", False)
         orders[order["order_id"]] = order
         view = dict(view, orders=orders)
-        if MU > 0:
+        if ins is not None:
+            best = ins(view, order, orders, plans, dl)
+            accept = best is not None and 4 * best[0] >= 3 * order["price"]
+        elif MU > 0:
             from . import optb
             optb.MU, optb.B0 = MU, B0
             best = optb.best_insertion(view, order, orders, plans, dl)

@@ -157,5 +157,27 @@ class OptB3(unittest.TestCase):
             optb.best_insertion(v, order("a"), {"a": order("a")}, {}, deadline=0.0)
 
 
+class OptD3(unittest.TestCase):
+    def test_scheduled_order_not_charged_for_waiting(self):
+        from app.policy import optd
+        o = order("a")
+        o["ready_at"] = 20000
+        o["promised_by"] = 20000 + 20 * 10 + 900
+        busy = {"c%d" % k: courier(x=399, y=399) for k in range(2, 4)}
+        busy["c1"] = courier()
+        v = view(busy)
+        d = optd.decide(v, {"kind": "order", "at": 0, "order": o}, None)
+        self.assertTrue(d["accept"])
+        self.assertEqual(d["dispatches"], [])
+
+    def test_wait_tracked(self):
+        from app.policy import optd
+        o = order("a")
+        o["ready_at"] = 5000
+        st = optd.wstep((0, {"x": 0, "y": 0}, 0, 0, 0), P("a"), {"a": o}, R, (1, None))
+        self.assertEqual(st[0], 5000)
+        self.assertEqual(st[4], 5000)
+
+
 if __name__ == "__main__":
     unittest.main()
