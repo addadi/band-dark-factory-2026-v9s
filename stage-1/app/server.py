@@ -235,6 +235,9 @@ class Service:
                 status, resp, delta = st.tick(norm)
         except ApiError as e:
             status, resp, delta = e.status, err_body(e.code, e.message), None
+        except Exception as e:  # a defect after state may have changed: the journal is the truth
+            print("domain failure, restarting from journal: %r" % (e,), file=sys.stderr, flush=True)
+            os._exit(70)
         self._commit(delta, scope, key, fp, status, resp)
         return status, resp
 
