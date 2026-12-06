@@ -16,9 +16,9 @@ VIOL = []   # invariant violations seen on any response (checked after every tes
 ERR_CODES = {401: {"unauthenticated"}, 403: {"forbidden"}, 404: {"not_found"},
              409: {"stale_time", "no_capacity", "wrong_order", "wrong_state", "not_ready", "idempotency_key_reuse"},
              422: {"validation_failed"}}
-COURIER_KEYS = {"courier_id", "status", "location", "order_id", "delivered_count", "capacity", "order_ids", "route"}
+COURIER_KEYS = {"courier_id", "status", "location", "order_id", "delivered_count", "capacity", "order_ids", "route", "shift"}
 ORDER_KEYS = {"order_id", "customer_id", "restaurant_id", "dropoff", "price", "status", "placed_at", "ready_at",
-              "promised_by", "courier_id", "dispatched_at", "picked_up_at", "delivered_at"}
+              "promised_by", "courier_id", "dispatched_at", "picked_up_at", "delivered_at", "scheduled_for", "eta"}
 
 def monitor(method, path, status, j, rh):
     """Invariants stated over all responses, asserted on every response seen."""
@@ -64,12 +64,17 @@ def monitor(method, path, status, j, rh):
         for x in d:
             if set(x) != {"courier_id", "order_id"}:
                 v("dispatch keys %s" % x)
-    def chk_order(o):
+    def chk_order(o, path=path):
         if set(o) != ORDER_KEYS: v("order keys %s" % sorted(o))
         else:
             if o["status"] not in ("placed", "dispatched", "picked_up", "delivered"): v("order status %s" % o["status"])
             if o["ready_at"] < o["placed_at"] or o["promised_by"] < o["ready_at"] + 900: v("order times %s" % o)
             if (o["status"] == "placed") != (o["courier_id"] is None): v("courier_id vs status %s" % o)
+            if o["scheduled_for"] is not None and (not isinstance(o["scheduled_for"], int) or o["scheduled_for"] != o["ready_at"]): v("scheduled_for vs ready_at %s" % o)
+            if "as_of" not in path:      # Delivery estimates: null unless dispatched/picked_up; an integer then
+                if (o["status"] in ("dispatched", "picked_up")) != isinstance(o["eta"], int) or (o["eta"] is not None and (isinstance(o["eta"], bool) or o["eta"] < o["ready_at"])):
+                    v("eta %r for status %s (ready_at %s)" % (o["eta"], o["status"], o["ready_at"]))
+            elif o["eta"] is not None: v("eta in a read of the past %s" % o)
     if "order" in j and isinstance(j["order"], dict): chk_order(j["order"])
     if j.get("order_id") and "status" in j and "price" in j and isinstance(j.get("dropoff"), dict): chk_order(j)
     for o in j.get("orders", []) if isinstance(j.get("orders"), list) else []:
@@ -290,12 +295,26 @@ RESTAURANTS = [
 # couriers sit at the restaurants (r1, r2, r3, r1, ...) so that orders on a quiet day are deliverable on time
 COURIER_LOCS = [(10, 12), (200, 200), (0, 0), (10, 12), (200, 200), (0, 0), (10, 12), (200, 200), (0, 0), (10, 12), (200, 200), (0, 0)]
 
-def reset_body(ncouriers=3, restaurants=None, ncust=2, caps=None):
+def reset_body(ncouriers=3, restaurants=None, ncust=2, caps=None, shifts=None, traffic=None, locs=None):
     b = reset_body1(ncouriers, restaurants, ncust)
     if caps:
         for i, c in enumerate(b["couriers"]):
             if i < len(caps) and caps[i] is not None: c["capacity"] = caps[i]
+    if shifts:
+        for i, c in enumerate(b["couriers"]):
+            if i < len(shifts) and shifts[i] is not None: c["shift"] = {"start": shifts[i][0], "end": shifts[i][1]}
+    if locs:
+        for i, c in enumerate(b["couriers"]):
+            if i < len(locs) and locs[i] is not None: c["location"] = {"x": locs[i][0], "y": locs[i][1]}
+    if traffic is not None: b["traffic"] = [{"from": f, "seconds_per_block": s_} for f, s_ in traffic]
     return b
+
+def rate(traffic, t):
+    """seconds per block at time t for a table [(from, spb), ...] (None: 20)"""
+    r = 20
+    for f, s_ in (traffic or [(0, 20)]):
+        if f <= t: r = s_
+    return r
 
 def reset_body1(ncouriers=3, restaurants=None, ncust=2):
     return {

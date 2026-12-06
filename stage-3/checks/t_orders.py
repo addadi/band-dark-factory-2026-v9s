@@ -2,7 +2,7 @@
 from lib import *
 
 ORDER_KEYS = {"order_id", "customer_id", "restaurant_id", "dropoff", "price", "status", "placed_at", "ready_at",
-              "promised_by", "courier_id", "dispatched_at", "picked_up_at", "delivered_at"}
+              "promised_by", "courier_id", "dispatched_at", "picked_up_at", "delivered_at", "scheduled_for", "eta"}
 
 def accepted(at, **kw):
     r = place(at, **kw)
@@ -305,13 +305,15 @@ def _():
     need(r[0] == 200, r[1])
     need(get_order(o["order_id"])[1]["picked_up_at"] == at, "picked_up_at")
 
-@check("R7.report-stale", "§3/§7 report with at below highest accepted at is 409 stale_time and changes nothing")
+@check("R7.report-stale", "(S3 supersedes) a report is stale_time only below the courier's previous accepted report or, for picked_up, below dispatched_at; a late report in between is accepted")
 def _():
     o, c, dat = _dispatched_order(100)
     need(tick(o["ready_at"] + 100)[0] == 200, "tick")
-    err(report(c, "picked_up", o["order_id"], o["ready_at"]), 409, "stale_time")
+    err(report(c, "picked_up", o["order_id"], dat - 1), 409, "stale_time")          # below dispatched_at
     need(get_order(o["order_id"])[1]["status"] == "dispatched", "unchanged")
-    need(report(c, "picked_up", o["order_id"], o["ready_at"] + 100)[0] == 200, "equal at ok")
+    r = report(c, "picked_up", o["order_id"], o["ready_at"])
+    need(r[0] == 200, "late picked_up (at below the highest accepted at, at/after ready_at and dispatched_at) is accepted: %s" % (r[1],))
+    need(get_order(o["order_id"])[1]["picked_up_at"] == o["ready_at"], "picked_up_at is the report's own at")
 
 @check("R7.report-courier-location-last-report", "§7 location is where the courier was at its last report (not live)")
 def _():

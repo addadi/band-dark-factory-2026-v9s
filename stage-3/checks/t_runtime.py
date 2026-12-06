@@ -174,13 +174,18 @@ def _():
     need(tick(1000)[0] == 200, "tick")
     err(place(999), 409, "stale_time")
     r = place(1000); need(r[0] in (201, 409) and (r[0] == 201 or r[1]["error"]["code"] == "no_capacity"), r[1])
-    err(call("POST", "/couriers/c1/reports", {"event": "delivered", "order_id": "zz", "at": 999}, ctok(1)), 409, "stale_time")
+    err(call("POST", "/couriers/c1/reports", {"event": "delivered", "order_id": "zz", "at": 999}, ctok(1)), 409, "wrong_order")   # S3: late reports: no previous report of c1, so not stale
 
-@check("R3.stale-time-before-state", "§3/§4 stale_time is checked before the state the request needs (wrong_order/wrong_state)")
+@check("R3.stale-time-before-state", "§3/§4 stale_time is checked before the state the request needs (wrong_order/wrong_state); S3: for a report, stale means below the courier's previous accepted report")
 def _():
     reset()
+    o = ok_order(place(100))["order"]
     need(tick(1000)[0] == 200, "tick")
-    err(call("POST", "/couriers/c1/reports", {"event": "delivered", "order_id": "zz", "at": 10}, ctok(1)), 409, "stale_time")
+    c = int(o["courier_id"][1:]) if o["status"] == "dispatched" else None
+    if c is None: raise Skip("order not dispatched")
+    need(report(c, "picked_up", o["order_id"], o["ready_at"])[0] == 200, "late pickup")
+    err(call("POST", "/couriers/c%d/reports" % c, {"event": "delivered", "order_id": "zz", "at": o["ready_at"] - 1}, ctok(c)), 409, "stale_time")   # below its previous report: stale before wrong_order
+    err(call("POST", "/couriers/c%d/reports" % c, {"event": "delivered", "order_id": "zz", "at": o["ready_at"]}, ctok(c)), 409, "wrong_order")
 
 @check("R3.at-validation", "§3 at is an integer number of seconds, 0 or more")
 def _():
