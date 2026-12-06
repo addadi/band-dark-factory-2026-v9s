@@ -74,6 +74,9 @@ def check_day(p, label=""):
         assert txt(p, "courier-%s-status" % cid) == c["status"], "courier %s status %r vs %s" % (cid, txt(p, "courier-%s-status" % cid), c["status"])
         assert txt(p, "courier-%s-load" % cid) == "%d/%d" % (len(c["order_ids"]), c["capacity"]), "courier %s load %r vs %d/%d" % (cid, txt(p, "courier-%s-load" % cid), len(c["order_ids"]), c["capacity"])
         assert txt(p, "courier-%s-route" % cid) == route_text(c["route"]), "courier %s route %r vs %r" % (cid, txt(p, "courier-%s-route" % cid), route_text(c["route"]))
+        want = "%d-%d" % (c["shift"]["start"], c["shift"]["end"]) if c.get("shift") else ""
+        assert tid(p, "courier-%s-shift" % cid).count() == 1, "courier %s has no courier-%s-shift element" % (cid, cid)
+        assert txt(p, "courier-%s-shift" % cid) == want, "courier %s shift %r vs %r (stage 3: shown as 3600-28800, empty without a shift)" % (cid, txt(p, "courier-%s-shift" % cid), want)
     sel = tid(p, "orders-status").first.input_value()
     eo = expected_orders(sel)
     orows = tid(p, "orders").first.locator(":scope > *")

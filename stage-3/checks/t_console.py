@@ -24,7 +24,7 @@ def run_scenario(name):
 
 def day_world():
     """12 couriers (capacities 1..4), many orders: every order status, multi-stop routes, > 50 orders"""
-    b = reset_body(ncouriers=12, caps=[1, 2, 3, 4, 2, 1, 4, 3, 2, 1, 4, 2])
+    b = reset_body(ncouriers=12, caps=[1, 2, 3, 4, 2, 1, 4, 3, 2, 1, 4, 2], shifts=[None, (3600, 28800), None, None, (0, 99999), None, (1200, 3000), None, None, (0, 1), None, (5, 100000)])
     need(call("POST", "/_test/reset", b)[0] == 204, "reset")
     placed = []
     for i in range(70):
@@ -69,6 +69,13 @@ for _n, _c in (("nothing-shown-before-open", "Before console-open succeeds the p
         @check("S2con." + n, "Console: " + c)
         def _f(): console_check("day", n, day_world)
     _mk()
+
+@check("S3con.shift-column", "Console (stage 3): courier-{courier_id}-shift shows the courier's shift as 3600-28800 and is empty for a courier without one (every courier row, every refresh)")
+def _():
+    console_check("day", "good-token-shows-day", day_world)
+    b = reset_body(ncouriers=3, shifts=[(3600, 28800), None, (0, 1)])
+    need(call("POST", "/_test/reset", b)[0] == 204, "reset")
+    console_check("empty", "empty-day")
 
 @check("S2con.empty-day", "Console: an empty day shows zero summary, idle courier rows and no order rows")
 def _():
