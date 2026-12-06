@@ -6,7 +6,9 @@ import json, os, subprocess, sys, time, shutil, socket, urllib.request
 
 REPO = "/var/tmp/band-v9s/result"
 PROBES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "probes.py")
-PORT0 = 19510
+PORT0 = int(os.environ.get("PLANT_PORT0", "19510"))
+STAGE = os.environ.get("STAGE", "stage-1")
+PROBE = os.environ.get("PROBE_FILE", PROBES)
 
 
 def free(p):
@@ -27,8 +29,8 @@ def run(rev, faults, extra_cmd=None):
     for i, f in enumerate(faults):
         d = os.path.join(base, f["id"])
         os.makedirs(d)
-        subprocess.run(f"git -C {REPO} archive {rev} stage-1 | tar -x -C {d}", shell=True, check=True)
-        root = os.path.join(d, "stage-1")
+        subprocess.run(f"git -C {REPO} archive {rev} {STAGE} | tar -x -C {d}", shell=True, check=True)
+        root = os.path.join(d, STAGE)
         p = os.path.join(root, f["file"])
         src = open(p).read()
         if f["old"] not in src:
@@ -48,8 +50,14 @@ def run(rev, faults, extra_cmd=None):
                     time.sleep(0.2)
             if not ok:
                 out.append((f["id"], "INVALID", "does not start")); continue
-            r = subprocess.run(["/usr/bin/python3.12", "-I", PROBES, "main", f"http://127.0.0.1:{port}"],
+            r = subprocess.run(["/usr/bin/python3.12", "-I", PROBE, "main", f"http://127.0.0.1:{port}"],
                                capture_output=True, text=True, timeout=300)
+            if r.returncode == 0 and os.environ.get("MODEL"):
+                for sd in (2, 3):
+                    r = subprocess.run(["/usr/bin/python3.12", "-I", os.environ["MODEL"], f"http://127.0.0.1:{port}", str(sd), "14", "300"],
+                                       capture_output=True, text=True, timeout=300)
+                    r = type("R", (), {"returncode": r.returncode, "stdout": "FAIL " + (r.stdout.split("VIOLATION", 1)[1].splitlines()[0] if "VIOLATION" in r.stdout else r.stdout[-200:])})() if r.returncode else r
+                    if r.returncode: break
             first = next((l for l in r.stdout.splitlines() if l.startswith(("FAIL", "CRASH"))), "")
             if r.returncode != 0:
                 out.append((f["id"], "DETECTED(auditor-probes)", first[:140])); continue

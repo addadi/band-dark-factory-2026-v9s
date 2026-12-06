@@ -1,0 +1,14 @@
+[
+{"id":"H01-cap-ignored","desc":"dispatch guard ignores capacity","file":"app/domain.py","old":"                    and len(self.couriers[cid][\"order_ids\"]) < self.couriers[cid][\"capacity\"]\n","new":""},
+{"id":"H02-moving-off","desc":"route guard: on-its-way not enforced","file":"app/domain.py","old":"if stops is not None and self._route_ok(c, stops, cid in moving):","new":"if stops is not None and self._route_ok(c, stops, False):"},
+{"id":"H03-pay-n1","desc":"shared pay never shared","file":"app/money.py","old":"    return 10 * nblocks // n","new":"    return 10 * nblocks"},
+{"id":"H03b-pay-ceil","desc":"shared pay rounds up","file":"app/money.py","old":"    return 10 * nblocks // n","new":"    return -(-10 * nblocks // n)"},
+{"id":"H04-asof-lt","desc":"as_of excludes events at as_of","file":"app/history.py","old":"if o[f] is not None and o[f] > t:","new":"if o[f] is not None and o[f] >= t:"},
+{"id":"H05-asof-summary","desc":"as_of summary penalty at >= promised+1800","file":"app/history.py","old":"elif t > o[\"promised_by\"] + LATE_PENALTY_AFTER:","new":"elif t >= o[\"promised_by\"] + LATE_PENALTY_AFTER:"},
+{"id":"H06-asof-courier","desc":"as_of keeps courier_id of undispatched","file":"app/history.py","old":"    if o[\"dispatched_at\"] is None:\n        o[\"courier_id\"] = None\n","new":""},
+{"id":"H07-asof-delivered-count","desc":"as_of counts delivered after as_of","file":"app/history.py","old":"        if d is not None and d <= t:\n            delivered += 1","new":"        if d is not None:\n            delivered += 1"},
+{"id":"H08-wrong-state-first","desc":"wrong_state check before wrong_order","file":"app/domain.py","old":"raise ApiError(409, \"wrong_order\", \"the courier does not hold this order\")","new":"raise ApiError(409, \"wrong_state\", \"the courier does not hold this order\")"},
+{"id":"H09-overdue-off","desc":"overdue guard off","file":"app/domain.py","old":"        over = [o for o in self.pending.values() if o[\"promised_by\"] <= at]\n        if over:","new":"        over = []\n        if over:"},
+{"id":"H10-overdue-status","desc":"overdue guard counts only couriers without route as idle but ignores free capacity (covered by route) ","file":"app/domain.py","old":"idle = [cid for cid, c in self.couriers.items() if not c[\"route\"]]","new":"idle = [cid for cid, c in self.couriers.items() if not c[\"route\"] and cid == 'zzz']"},
+{"id":"H11-notready-off","desc":"not_ready check removed","file":"app/domain.py","old":"raise ApiError(409, \"not_ready\"","new":"pass; (lambda *a: None)(409, \"not_ready\""}
+]
