@@ -69,3 +69,5 @@ HTTP control at 6aec5cc4: small seed 11 value 1312977 = lab.
 
 Host HTTP at full volume (outside the lock, load 17/22): days fail on 'no response within 1 s' for optb AND base;
 instrumented (os.fsync, decide, _view, mutations): only fsync is slow (max 0.539 s); decide never > 50 ms.
+After A5 (f9377e63cf0d64721367702aad787ba737b6eddf, fsync off the response path, policy unchanged): the same
+day over HTTP on the host completes — value 38674168 = lab 38674168, 14357 calls, 36.1 s, no 1 s timeout.
