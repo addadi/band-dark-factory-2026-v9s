@@ -498,7 +498,11 @@ class State:
             c = self.couriers.get(cid) if isinstance(cid, str) else None
             if c is None:
                 continue
-            clean = _clean_stops(p, lambda oid, c=c: oid in self.pending or oid in c["order_ids"])
+            clean = _clean_stops(p, lambda oid: True)  # shape only; a malformed plan is dropped whole
+            if clean is None:
+                continue
+            # keep the valid stops: drop only those whose order is neither pending nor held by this courier
+            clean = [x for x in clean if x["order_id"] in self.pending or x["order_id"] in c["order_ids"]]
             if clean:
                 new[cid] = clean
         self.plans = new

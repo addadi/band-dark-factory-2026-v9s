@@ -535,11 +535,13 @@ class Guards(unittest.TestCase):
             a, _ = place(s, 1)
             b, _ = place(s, 2)
         good = [S(a, "pickup"), S(a, "dropoff"), S(b, "pickup"), S(b, "dropoff")]
-        ghost = [S(a, "pickup"), S(b, "pickup"), S("ghost", "dropoff")]
-        with fake_policy(scripted(plans={"c1": good, "c2": ghost, "zz": [S(a, "pickup")]})):
+        ghost = [S(a, "pickup"), S("ghost", "dropoff"), S(b, "pickup")]
+        broken = [S(a, "pickup"), {"order_id": b}]
+        with fake_policy(scripted(plans={"c1": good, "c2": ghost, "zz": [S(a, "pickup")], "c3": broken})):
             st, body, delta = s.tick({"at": 3})
-        self.assertEqual(s.plans, {"c1": good})  # a ghost stop makes c2's plan malformed; unknown courier ignored
-        self.assertEqual(delta["plans"], {"c1": good})
+        # a stop of an unknown order is dropped, the rest of the plan kept; a malformed plan and an unknown courier are ignored
+        self.assertEqual(s.plans, {"c1": good, "c2": [S(a, "pickup"), S(b, "pickup")]})
+        self.assertEqual(delta["plans"], {"c1": good, "c2": [S(a, "pickup"), S(b, "pickup")]})
         with fake_policy(scripted(plans={"c1": good}, dispatches=[["c2", a]])):
             st, body, delta = s.tick({"at": 4})
         # a is held by c2 now: its stops leave c1's plan; b is still pending
@@ -553,6 +555,25 @@ class Guards(unittest.TestCase):
         self.assertTrue(all(v == [] for v in delta["plans"].values()))
         r = mk((("c1", (0, 0), 1), ("c2", (0, 0), 1)))
         self.assertEqual(r.plans, {})
+
+
+class PlanKeepsValidStops(unittest.TestCase):
+    def test_overdue_dispatch_does_not_drop_the_whole_plan(self):
+        s = mk((("c1", (0, 0), 2), ("c2", (300, 300), 2)))
+        with fake_policy(scripted(accept=True)):
+            a, ba = place(s, 1)
+            b, bb = place(s, 2)
+        plan = [S(a, "pickup"), S(a, "dropoff"), S(b, "pickup"), S(b, "dropoff")]
+        with fake_policy(scripted(plans={"c2": plan})):
+            s.tick({"at": 3})
+        self.assertEqual(s.plans, {"c2": plan})
+        # c1 is idle: at a's promise the overdue guard dispatches a (nearest idle courier c1); b's stops stay planned
+        late = ba["order"]["promised_by"]
+        with fake_policy(scripted(plans=lambda v, e: {"c2": v["plans"]["c2"]})):
+            st, body, delta = s.tick({"at": late})
+        self.assertEqual(body["dispatches"], [{"courier_id": "c1", "order_id": a}])
+        self.assertEqual(s.plans, {"c2": [S(b, "pickup"), S(b, "dropoff")]})
+        self.assertEqual(delta["plans"], {"c2": [S(b, "pickup"), S(b, "dropoff")]})
 
 
 class Overrun_(unittest.TestCase):
