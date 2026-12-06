@@ -1,0 +1,2 @@
+# Tester slice verdicts, stage 2 (one line per verdict)
+- 708c6302687cd186236758e039016f8ab26aa920 (product = main incl. B1-B3 1b58374/3769deb, A1-A4 eafeca7/55c4aab/473d2e4, O1 39f5aa5/087601d; suite 708c630): PASS slices A1 A2 A3 A4 B1 B2 B3 O1 — container incl. kill -9 restarts 134/134 (max latency 0.36 s at load ~20), guard modes bad 2/2 (5926 illegal items offered), stuff 1/1 (211), hold 1/1. Source run earlier at 2f41a0c: 133/134 (the one failure was my monitor on repeated stage-1 responses, fixed in 8850655).
