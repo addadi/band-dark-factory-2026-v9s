@@ -82,3 +82,6 @@ At 200 couriers (capacity up to 4) / 5,000 orders: every response ≤ **500 ms**
 - 16:20 B2 follow-up (Builder B): plan sanitiser keeps valid stops (Optimizer value finding) — passed in 708c630 verdict.
 - 16:29 A4 open item (Builder A, by 16:45): real-service console screens at 390/820/1440 + R2-1 formatting of order rows.
 - 16:33 S1 (Builder B, investigation by 16:45): phase of every request over 200 ms on a full-volume day (host 1 s miss at 861863f outside policy and domain); fix by Builder A if in server/store/main.
+
+## Freeze 16:49 (T+50)
+All slices passed (A1–A6, B1–B3 + follow-up, O1; O-ship = optc reviewed by Builder A, run by the Tester's suite at main). Ship: optc per R2-3. Stage folder frozen at the commit after c34af80 (stage-2/ unchanged since e82816d). Commits to stage-2/ from now only answer a FIX. Stage VERIFY sent to the Auditor.
