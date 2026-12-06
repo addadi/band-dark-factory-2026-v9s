@@ -1,0 +1,33 @@
+{
+  "workspace": "/tmp/band-v9s",
+  "sessions": 7,
+  "models": {
+    "claude-sonnet-5-5": {
+      "input": 3154,
+      "cache_write": 3290630,
+      "cache_read": 254993732,
+      "output": 1367900,
+      "first": "2026-12-06T13:02:10.115Z",
+      "last": "2026-12-06T16:36:56.876Z",
+      "sessions": 4
+    },
+    "claude-haiku-5-5": {
+      "input": 282,
+      "cache_write": 256835,
+      "cache_read": 23213180,
+      "output": 77896,
+      "first": "2026-12-06T13:02:17.099Z",
+      "last": "2026-12-06T16:35:35.632Z",
+      "sessions": 1
+    },
+    "claude-opus-5-5": {
+      "input": 1434,
+      "cache_write": 1139663,
+      "cache_read": 105831682,
+      "output": 421601,
+      "first": "2026-12-06T12:58:45.259Z",
+      "last": "2026-12-06T16:37:01.700Z",
+      "sessions": 2
+    }
+  }
+}
