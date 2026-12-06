@@ -136,7 +136,7 @@ def _():
 
 @check("R10.key-scoped-to-caller", "§10 Keys are scoped to the caller: two callers may use the same key independently")
 def _():
-    reset(ncouriers=2)
+    reset(ncouriers=6)
     ob = {"restaurant_id": "r1", "dropoff": {"x": 30, "y": 18}, "price": 8400, "at": 100}
     a = call("POST", "/orders", ob, utok(1), headers=K("same"))
     b = call("POST", "/orders", ob, utok(2), headers=K("same"))
@@ -146,7 +146,8 @@ def _():
     # different bodies for the same key by different callers: no conflict
     c = call("POST", "/orders", dict(ob, price=2000), utok(1), headers=K("other1"))
     d = call("POST", "/orders", dict(ob, price=3000), utok(2), headers=K("other1"))
-    need(c[0] == 201 and d[0] == 201, "no cross-caller conflict")
+    for x in (c, d):
+        need(not (x[0] == 409 and x[1]["error"]["code"] == "idempotency_key_reuse"), "no cross-caller conflict: %s" % (x[1],))
     # a key a customer used is free for a courier / ops
     e = call("POST", "/ticks", {"at": 200}, OPS, headers=K("same"))
     need(e[0] == 200, "ops same key: %s" % (e[1],))

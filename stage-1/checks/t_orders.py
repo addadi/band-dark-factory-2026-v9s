@@ -129,14 +129,15 @@ def _():
 def _place_many(n, at0=100, same_at=True):
     ids = []
     for i in range(n):
-        r = place(at0 if same_at else at0 + i, rid="r%d" % (1 + i % 3), drop=(i * 7 % 400, i * 13 % 400), cust=1 + i % 2, price=1000 + i)
+        rx, ry = {"r1": (10, 12), "r2": (200, 200), "r3": (0, 0)}["r%d" % (1 + i % 3)]
+        r = place(at0 if same_at else at0 + i, rid="r%d" % (1 + i % 3), drop=(rx + i % 5, ry + (i * 3) % 7), cust=1 + i % 2, price=3000 + i)
         if r[0] == 201:
             ids.append(r[1]["order"])
     return ids
 
 @check("R6.list-order-and-paging", "§6 GET /orders in placed_at order then order_id (string compare); limit default 50; has_more; after")
 def _():
-    reset(ncouriers=3)
+    reset(ncouriers=9)
     placed = _place_many(10, 100)
     placed += _place_many(6, 200)
     need(len(placed) >= 6, "too few accepted to test: %d" % len(placed))
@@ -193,7 +194,7 @@ def _():
 
 @check("R6.list-ids-string-order", "§6 Wherever ids give an order, they compare as strings, character by character (not numerically)")
 def _():
-    reset(ncouriers=2)
+    reset(ncouriers=9)
     placed = _place_many(14, 100)
     need(len(placed) >= 10, "need >=10 accepted, got %d" % len(placed))
     ids = [o["order_id"] for o in call("GET", "/orders?limit=200", token=OPS)[1]["orders"]]
@@ -201,7 +202,7 @@ def _():
 
 @check("R6.list-across-times", "§6 placed_at ordering across different times")
 def _():
-    reset(ncouriers=3)
+    reset(ncouriers=9)
     placed = _place_many(9, 10, same_at=False)
     got = [o["order_id"] for o in call("GET", "/orders", token=OPS)[1]["orders"]]
     need(got == [o["order_id"] for o in sorted(placed, key=lambda o: (o["placed_at"], o["order_id"]))], "order")
@@ -212,7 +213,7 @@ def _():
     reset()
     st, j, _, _ = get_courier(2, ctok(2))
     need(st == 200 and set(j.keys()) == {"courier_id", "status", "location", "order_id", "delivered_count"}, "shape %s" % j)
-    need(j["location"] == {"x": 50, "y": 50} and j["status"] == "idle" and j["order_id"] is None and j["delivered_count"] == 0, j)
+    need(j["location"] == {"x": COURIER_LOCS[1][0], "y": COURIER_LOCS[1][1]} and j["status"] == "idle" and j["order_id"] is None and j["delivered_count"] == 0, j)
 
 @check("R7.report-validation", "§7 report body: event in {picked_up, delivered}, order_id string, at int; unknown fields 422")
 def _():

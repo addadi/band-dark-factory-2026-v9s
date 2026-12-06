@@ -151,12 +151,13 @@ RESTAURANTS = [
     {"restaurant_id": "r2", "location": {"x": 200, "y": 200}, "prep_seconds": 300},
     {"restaurant_id": "r3", "location": {"x": 0, "y": 0}, "prep_seconds": 60},
 ]
-COURIER_LOCS = [(3, 40), (50, 50), (390, 390), (10, 12), (100, 0), (0, 100), (200, 200), (399, 0)]
+# couriers sit at the restaurants (r1, r2, r3, r1, ...) so that orders on a quiet day are deliverable on time
+COURIER_LOCS = [(10, 12), (200, 200), (0, 0), (10, 12), (200, 200), (0, 0), (10, 12), (200, 200), (0, 0), (10, 12), (200, 200), (0, 0)]
 
 def reset_body(ncouriers=3, restaurants=None, ncust=2):
     return {
         "restaurants": restaurants if restaurants is not None else [dict(r) for r in RESTAURANTS],
-        "couriers": [{"courier_id": "c%d" % i, "location": {"x": COURIER_LOCS[(i - 1) % 8][0], "y": COURIER_LOCS[(i - 1) % 8][1]},
+        "couriers": [{"courier_id": "c%d" % i, "location": {"x": COURIER_LOCS[(i - 1) % 12][0], "y": COURIER_LOCS[(i - 1) % 12][1]},
                       "token": ctok(i)} for i in range(1, ncouriers + 1)],
         "customers": [{"customer_id": "u%d" % i, "token": utok(i)} for i in range(1, ncust + 1)],
         "ops_token": OPS,

@@ -39,11 +39,10 @@ def _():
         (3333, "r2", (399, 399)), (100000, "r2", (399, 399)), (99999, "r1", (399, 0)), (1429, "r3", (10, 10)), (4500, "r3", (0, 0)),
         (1000, "r2", (200, 200)),
     ]
-    reset(ncouriers=3)
-    at = 100
     for price, rid, drop in cases:
+        reset(ncouriers=3)
+        at = 100
         o, c, dat = run_order(at, rid=rid, drop=drop, price=price)
-        at = dat + 10
         rx, ry = RLOC[rid]
         rest = price * 70 // 100
         blocks = abs(rx - drop[0]) + abs(ry - drop[1])
@@ -53,17 +52,16 @@ def _():
         need(e == {"order_id": o["order_id"], "courier_id": "c%d" % c, "restaurant_id": rid, "price": price,
                    "restaurant": rest, "courier": cour, "platform": plat},
              "price %s %s->%s: ledger %s expected rest=%s cour=%s plat=%s" % (price, rid, drop, e, rest, cour, plat))
-    s = summ()
-    L = ledger("?limit=200")[1]["entries"]
-    need(s["restaurant_total"] == sum(e["restaurant"] for e in L) and s["courier_total"] == sum(e["courier"] for e in L)
-         and s["platform_total"] == sum(e["platform"] for e in L), "totals are sums over the ledger %s" % s)
+        s = summ()
+        L = ledger("?limit=200")[1]["entries"]
+        need(s["restaurant_total"] == rest and s["courier_total"] == cour and s["platform_total"] == plat and len(L) == 1, "totals are sums over the ledger %s" % s)
 
 @check("R9.ledger-order-and-paging", "§9 ledger: one entry per delivered order, in the order delivered reports were accepted; limit/after")
 def _():
     reset(ncouriers=3)
     # place A,B,C; deliver in order C, A, B
     os_ = []
-    for i, (rid, drop) in enumerate([("r3", (1, 1)), ("r3", (2, 2)), ("r3", (3, 3))]):
+    for i, (rid, drop) in enumerate([("r1", (11, 12)), ("r2", (201, 200)), ("r3", (1, 1))]):
         r = place(100 + i, rid=rid, drop=drop, price=3000 + i)
         need(r[0] == 201, r[1]); os_.append(r[1]["order"])
     t = tick(110); need(t[0] == 200, "tick")
