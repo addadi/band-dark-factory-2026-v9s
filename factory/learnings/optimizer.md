@@ -14,3 +14,15 @@
 - `git commit -- <paths>` fails for untracked files: `git add <paths>` first (index is shared; path-limited).
 - The machine runs at load ≈ 18/22 while all seats work: HTTP timing under that load is not the
   container measurement; the Evaluator's locked run is.
+
+### Stage 1 time sinks (recorded after the 15:46 freeze)
+- The container proof came last. The Evaluator's first batch landed at 15:45, and the sealed and
+  largest held 12/13 days were never run in the container. Next stage: send the Evaluator its
+  batch spec (seeds, sizes, base values) the moment O1 lands, and keep the candidate's revision
+  stable so one batch covers it.
+- I lost ~5 min on lab runs that silently did nothing (the zsh word-split no-op) or were too slow
+  (an O(idle × queued) steal pass). Next stage: time one day before launching a full yard run.
+- The fsync stall at full volume was found by the Optimizer's host HTTP control, not by a
+  planned measurement. Next stage: play one full-volume HTTP day as soon as the service runs.
+- Carry over: optb (MU=1, B0=1500) is the floor for stage 2. Re-measure it first (item 0). Its
+  sealed seeds 21/22 have lab numbers only.
