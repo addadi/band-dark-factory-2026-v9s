@@ -26,3 +26,20 @@ Per day: score = max(0, (value - base) / (sum of day's order prices - base)); br
 | held | 5000:80:150 | 2 | 0.1819 | 0.1642 | 0 | 76.3 |
 
 No room to improve (base value = sum of prices, so the score denominator is 0): size 1000:150:100 seeds 12,13 are listed above as 0.0000 but must be left out of means. Not included: out/6aec5cc4-A (predates A5; base broke 1 s under fsync stalls). Not included: out/DISCARDED-* (port 19300 contamination). Sealed seeds not run yet.
+
+## Sealed seeds 21,22 at f9377e63 (complete, not partial)
+
+| size | seed | base value | cand value | score | broken | slowest cand (ms) |
+|---|---|---|---|---|---|---|
+| 5000:200:300 | 21 | 37259745 | 38975010 | 0.2737 | no | 20.4 |
+| 5000:200:300 | 22 | 36651076 | 38743069 | 0.2969 | no | 26.8 |
+| 5000:80:150 | 21 | 20949617 | 25322746 | 0.1941 | no | 37.3 |
+| 5000:80:150 | 22 | 21417327 | 25090787 | 0.1646 | no | 29.3 |
+| 3000:120:120 | 21 | 21861776 | 23197609 | 0.2936 | no | 32.2 |
+| 3000:120:120 | 22 | 21413081 | 22666480 | 0.2622 | no | 45.1 |
+| 200:10:20 | 21 | 1246739 | 1280358 | 0.0645 | no | 39.1 |
+| 200:10:20 | 22 | 1253070 | 1242207 | 0.0000 | no | 17.6 |
+| 1000:150:100 | 21 | 8805600 | 8805600 | 0.0000 | no | 17.3 |
+| 1000:150:100 | 22 | 8665300 | 8665300 | 0.0000 | no | 25.7 |
+
+Sealed bucket means (sizes with headroom): 5000:200:300: 0.2853; 5000:80:150: 0.1793; 3000:120:120: 0.2779; 200:10:20: 0.0323. 1000:150:100 has no headroom (left out).
