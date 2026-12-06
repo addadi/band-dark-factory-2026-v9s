@@ -75,5 +75,13 @@ class Base2(unittest.TestCase):
             self.assertEqual(d["plans"]["c1"][:2], [P("a"), D("a")])
 
 
+class OptB2(unittest.TestCase):
+    def test_uncongested_equals_base(self):
+        from app.policy import optb
+        v = view({"c2": courier(), "c1": courier(cap=2)})
+        ev = {"kind": "order", "at": 0, "order": order("a")}
+        self.assertEqual(optb.decide(v, ev, None), base.decide(v, ev, None))
+
+
 if __name__ == "__main__":
     unittest.main()

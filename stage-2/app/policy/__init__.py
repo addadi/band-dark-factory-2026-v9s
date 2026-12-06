@@ -10,7 +10,7 @@ import os
 import re
 
 
-POLICY = "base"
+POLICY = "optb"
 
 
 class Overrun(Exception):

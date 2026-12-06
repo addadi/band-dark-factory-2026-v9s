@@ -39,17 +39,17 @@ def load_day(seed, orders, couriers, restaurants):
     return world.make_day(seed, stage=2, orders=orders, couriers=couriers, restaurants=restaurants)
 
 
-def play(day, pol, base, budget=0.35):
+def play(day, pol, base, budget=0.35, keep_orders=False):
     reset = day["reset"]
     R = {r["restaurant_id"]: {"x": r["location"]["x"], "y": r["location"]["y"],
                               "prep_seconds": r["prep_seconds"]} for r in reset["restaurants"]}
-    C = {c["courier_id"]: {"capacity": c.get("capacity", 1), "location": dict(c["location"]), "leave_at": 0,
+    C = {c["courier_id"]: {"capacity": c.get("capacity", 1), "location": dict(c["location"]), "leave_at": None,
                            "route": [], "order_ids": [], "ver": 0} for c in reset["couriers"]}
     orders, pending, plans = {}, [], {}
     ev, seq = [], 0
     for i, o in enumerate(day["orders"]):
         heapq.heappush(ev, (o["at"], 1, i, "order", o))
-    heapq.heappush(ev, (0, 2, -1, "tick", None))
+    heapq.heappush(ev, (60, 2, -1, "tick", None))
     stats = {"calls": 0, "max_ms": 0.0, "overruns": 0, "refused": 0, "accepted": 0, "guard_dispatches": 0,
              "routes_dropped": 0, "dispatch_dropped": 0}
 
@@ -171,6 +171,8 @@ def play(day, pol, base, budget=0.35):
                 c["leave_at"] = at
                 schedule(cid)
             elif cid == reporter:
+                if not c["route"]:
+                    c["leave_at"] = None
                 schedule(cid)
             elif first != before[cid]:
                 schedule(cid)  # (only possible via guard misuse; keeps the world consistent)
@@ -214,6 +216,8 @@ def play(day, pol, base, budget=0.35):
                  on_time=sum(1 for o in orders.values() if o["delivered_at"] is not None and o["delivered_at"] <= o["promised_by"]),
                  late=sum(1 for o in orders.values() if o["delivered_at"] is not None and o["delivered_at"] > o["promised_by"]),
                  last_at=last_at)
+    if keep_orders:
+        stats["_orders"] = orders
     return stats
 
 
