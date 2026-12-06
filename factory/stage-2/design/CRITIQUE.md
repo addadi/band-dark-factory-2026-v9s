@@ -9,6 +9,8 @@ States rendered at each width: `1-locked`, `2-token-error`, `3-loading`, `4-read
 4. Contrast checked against DESIGN.md tokens (all text pairs ≥ 4.5:1); touch targets (buttons, token field, select) are 44 px high; focus ring visible in `6-focus-*`.
 5. Token error: nothing of the day remains (`2-token-error-*`), message says what to do.
 
+6. Found by the Tester's browser check, fixed: route text must read `pickup o4 > dropoff o4` through `innerText` too (flex items made newlines) → the route is now inline flow; capacity pips were `<i>` elements, which a markup-injection check counts → plain `span`s. Regression test `stage-2/tests/a/test_console_browser.py`.
+
 ## Accepted, not changed
 - A `>` separator can end a wrapped route line at 820 px (the exact text `pickup o4 > dropoff o4` is the diagram; breaking inside it would change the text).
 - Screens use the mock day; the real day comes from `demo/seed.py`.

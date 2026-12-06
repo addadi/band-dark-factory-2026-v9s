@@ -4,7 +4,10 @@ import os
 import threading
 import time
 
-FORMAT = "dispatch-export-v1"
+from . import compat
+
+FORMAT = "dispatch-export-v2"
+FORMAT_V1 = "dispatch-export-v1"  # a stage-1 export: imported through compat.py
 
 
 def canon(obj):
@@ -37,12 +40,15 @@ def parse_idem_entry(e):
 
 def parse_export(doc, state_cls):
     """-> (state, idem dict); ValueError for anything this service did not produce."""
-    if not isinstance(doc, dict) or doc.get("format") != FORMAT:
+    if not isinstance(doc, dict) or doc.get("format") not in (FORMAT, FORMAT_V1):
         raise ValueError("format")
     if not isinstance(doc.get("state"), dict) or not isinstance(doc.get("idem"), list):
         raise ValueError("shape")
+    sdoc = doc["state"]
+    if doc["format"] == FORMAT_V1:
+        sdoc = compat.convert_state(sdoc)  # ValueError if it is not a well-formed stage-1 state
     try:
-        state = state_cls.from_doc(doc["state"])
+        state = state_cls.from_doc(sdoc)
     except ValueError:
         raise
     except Exception as e:  # anything else from a hostile doc is a refusal too

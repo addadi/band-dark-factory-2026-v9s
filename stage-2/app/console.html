@@ -85,21 +85,21 @@ li.order .meta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
 .badge.delivered { color: #fff; background: var(--ink); border-color: var(--ink); }
 .load { display: inline-flex; align-items: center; gap: 8px; }
 .pips { display: inline-flex; gap: 3px; }
-.pips i { width: 10px; height: 10px; border-radius: 2px; border: 1.5px solid var(--ink); }
-.pips i.on { background: var(--ink); }
+.pips .pip { display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1.5px solid var(--ink); }
+.pips .pip.on { background: var(--ink); }
 .cour { font: 600 15px var(--mono); justify-self: end; }
 .cour:empty::before { content: "\2014"; color: var(--muted); font-weight: 400; }
 
-/* the route line: every stop is a dot on the line */
-.route { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 0; font: 14px/1.6 var(--mono); min-height: 24px; }
+/* the route line: every stop is a dot on the line (inline flow, so the text reads "pickup o4 > dropoff o4") */
+.route { display: block; font: 14px/1.9 var(--mono); min-height: 24px; }
 .route:empty::before { content: "no stops"; color: var(--muted); font-style: italic; font-family: var(--ui); }
-.route .stop { display: inline-flex; align-items: center; gap: 6px; }
-.route .stop::before { content: ""; width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.route .stop { white-space: nowrap; }
+.route .stop::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 .route .stop.pickup { color: var(--pickup); }
 .route .stop.pickup::before { background: var(--pickup); }
 .route .stop.dropoff { color: var(--dropoff); }
 .route .stop.dropoff::before { border: 2.5px solid var(--dropoff); background: var(--card); }
-.route .sep { color: var(--muted); padding: 0 8px; }
+.route .sep { color: var(--muted); }
 
 .empty { background: transparent; border: 1px dashed #9aa3ae; border-radius: 6px; color: var(--muted); padding: 16px; }
 .cap-note { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
@@ -260,7 +260,7 @@ li.order .meta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
       var held = (c.order_ids || []).length, cap = c.capacity || 1;
       var pips = el("span", "pips");
       pips.setAttribute("aria-hidden", "true");
-      for (var i = 0; i < cap; i++) pips.appendChild(el("i", i < held ? "on" : ""));
+      for (var i = 0; i < cap; i++) pips.appendChild(el("span", i < held ? "pip on" : "pip"));
       load.appendChild(pips);
       var lt = el("span", "mono", held + "/" + cap);
       lt.setAttribute("data-testid", "courier-" + c.courier_id + "-load");

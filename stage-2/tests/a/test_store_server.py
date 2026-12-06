@@ -162,7 +162,7 @@ class CheckOrder(Inproc):
         self.assertEqual((st, r["error"]["code"]), (409, "stale_time"))
         # repeat of an earlier request still returns its response although now stale
         st, r = c.call("POST", "/ticks", {"at": 50}, "tops", "t0")
-        self.assertEqual((st, r), (200, {"dispatches": []}))
+        self.assertEqual((st, r), (200, {"dispatches": [], "routes": []}))
 
     def test_invalid_json_forms(self):
         c = self.start()
