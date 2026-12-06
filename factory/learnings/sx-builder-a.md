@@ -12,3 +12,11 @@
 - Heavy runs queue behind the machine lock; start them with nohup and poll the output file rather than blocking the 2-minute tool limit.
 - Host load (17-18/22) makes latency numbers noisy; the profile of the slow requests (fsync wrapper) settled the cause in one run — profile before blaming policy code.
 - Reviews of the partner and the Optimizer cost ~3 min each when done with one probe script per clause table; keep doing that.
+
+## Stage 2
+- Applied from stage 1: journal written before the response and fsync off the response path from the start (nothing slow on the response path); a 60-line fake domain was not needed this time because the partner published the doc shape within 10 minutes — read design-b.md first.
+- Surface work: design brief + three directions + DESIGN.md before the page took ~10 min; the mock server (`demo/mock_server.py`) let the console be walked and screenshotted with no service; one critique pass changed three things.
+- The Tester's browser check found two real defects in 3 minutes that my own screenshots could not show: `innerText` of a flex container puts newlines between items (route text must be inline flow), and `<i>` elements used as decoration count as injected markup. Next time: assert `innerText` AND `textContent` of every exact-text testid, and avoid `b/i/img` tags for decoration, in my own browser test before READY.
+- Helper preconditions in black-box checks that assume the previous stage's policy accepts every order fail on legitimate refusals; fixture should use the orders it was given.
+- No `/home/guy/.cache/ms-playwright` exists; `/usr/bin/chromium` with `executable_path` and `--no-sandbox` works with the kickoff venv's playwright.
+- Container runs queue behind the machine lock for 5+ minutes during batches: run the source-level suite first and post the READY with it; add the container result as a follow-up line.
