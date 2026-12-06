@@ -6,7 +6,7 @@ repository came out of the room (`room.json`); the human's only input was the si
 
 > **Status.** `room.json` is the Band console's "Download full session" export of the room, unchanged (5,421 events, one human
 > message). The console export omits the room's `task` (task-list update) events; the 905 of those that the live API
-> paging also returned are not in it, every other event is. Presentation: `presentation-v9s.pdf`. Video: `video-v9s.mp4` (2:10; the room clip in it is from our previous run and is labelled as such on screen).
+> paging also returned are not in it, every other event is. Presentation: `presentation-v9s.pdf`. Video: `video-v9s.mp4` (2:08; room recording, console and slides are all from this run).
 
 ## Judges' five minutes
 
