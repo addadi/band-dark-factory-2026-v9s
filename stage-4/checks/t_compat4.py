@@ -113,8 +113,9 @@ def _():
         else:
             need(strip(r1[1]["courier"]) == strip(r2[1]["courier"]), "%s courier: %s vs %s" % (n1, r1[1]["courier"], r2[1]["courier"]))
 
-@check("S4up.v4-roundtrip", "Export/import round trip of a stage-4 day: cancellations, an offline courier, the undo record, a two-restaurant order, ledger parts and the as_of history survive; stored responses (cancel, offline, undo) repeat unchanged; an undo made after the import takes back what it should")
-def _():
+def build_v4():
+    """a stage-4 day: a scheduled order cancelled, a two-restaurant order picked up (both), delivered, undone, delivered again and undone again, an offline
+    courier; returns the context the round-trip and restart checks compare"""
     rst(ncouriers=3, caps=[2, 2, 2], locs=[(10, 12), (10, 12), (0, 0)])
     keys = []
     def S(method, path, body, token, key):
@@ -150,6 +151,11 @@ def _():
         return {"orders": call("GET", "/orders?limit=200", token=OPS)[1], "couriers": call("GET", "/couriers", token=OPS)[1], "summary": call("GET", "/summary", token=OPS)[1],
                 "ledger": call("GET", "/ledger", token=OPS)[1],
                 "asof": {t_: (call("GET", "/summary?as_of=%d" % t_, token=OPS)[1], [call("GET", "/orders/%s?as_of=%d" % (o["order_id"], t_), token=OPS)[:2] for o in orders]) for t_ in (0, 105, 110, td, td + 5, td + 50, mx)}}
+    return dict(keys=keys, c=c, off=off, two_o=two_o, cancelled=cancelled, td=td, mx=mx, snap=snap)
+
+@check("S4up.v4-roundtrip", "Export/import round trip of a stage-4 day: cancellations, an offline courier, the undo record, a two-restaurant order, ledger parts and the as_of history survive; stored responses (cancel, offline, undo) repeat unchanged; an undo made after the import takes back what it should")
+def _():
+    X = build_v4(); keys, c, off, two_o, cancelled, td, mx, snap = X["keys"], X["c"], X["off"], X["two_o"], X["cancelled"], X["td"], X["mx"], X["snap"]
     before = snap()
     doc = call("GET", "/_test/export")[1]
     need(doc is not None, "export")
