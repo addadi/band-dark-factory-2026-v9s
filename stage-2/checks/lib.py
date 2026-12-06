@@ -199,6 +199,20 @@ def need(cond, msg):
     if not cond:
         raise Fail(msg)
 
+_QUIET = [False]
+
+class using:
+    """talk to another service (the accepted stage-1 service in the compat checks): no stage-2 monitor/replay on its responses"""
+    def __init__(self, url):
+        u = urllib.parse.urlparse(url); self.b = (u.hostname, u.port or 80)
+    def __enter__(self):
+        global BASE
+        self.old = BASE; BASE = self.b; _QUIET[0] = True
+    def __exit__(self, *a):
+        global BASE
+        BASE = self.old; _QUIET[0] = False
+        return False
+
 def set_base(url):
     global BASE
     u = urllib.parse.urlparse(url)
@@ -252,8 +266,9 @@ def call(method, path, body=None, token=None, headers=None, raw=None, timeout=12
         j = None
         if txt and r.status != 204:
             VIOL.append("%s %s -> %s non-JSON body %r" % (method, path, r.status, txt[:80]))
-    monitor(method, path, r.status, j, rh)
-    replay(method, path, r.status, j, body if body is not None else raw, h)
+    if not _QUIET[0]:
+        monitor(method, path, r.status, j, rh)
+        replay(method, path, r.status, j, body if body is not None else raw, h)
     return r.status, j, rh, el
 
 OPS = "ops-tok"
