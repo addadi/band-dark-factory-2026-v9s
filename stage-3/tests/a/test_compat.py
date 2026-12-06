@@ -1,4 +1,5 @@
-"""Upgrades: a stage-1 export imports, the day continues as stage 1 would have, nothing else is accepted."""
+"""Upgrades: stage-1 and stage-2 exports (written by the accepted services) import, the day continues as the old
+service would have, nothing else is accepted; export is v3."""
 import copy
 import json
 import os
@@ -10,6 +11,8 @@ from tests.a.test_store_server import Inproc, RESET
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "fixtures", "v1_export.json")) as f:
     V1 = json.load(f)
+with open(os.path.join(HERE, "fixtures", "v2_export.json")) as f:
+    V2 = json.load(f)
 
 
 class Convert(unittest.TestCase):
@@ -35,7 +38,7 @@ class Convert(unittest.TestCase):
             self.assertEqual(s[k], V1["state"][k])
 
     def test_domain_accepts_the_converted_state(self):
-        domain.State.from_doc(compat.convert_state(V1["state"]))
+        domain.State.from_doc(compat.convert_v2(compat.convert_state(V1["state"])))
 
     def test_stored_responses_byte_exact(self):
         state, idem = store.parse_export(V1, domain.State)
@@ -59,12 +62,85 @@ class Convert(unittest.TestCase):
         bad("orders not list", lambda d: d["state"].__setitem__("orders", {}))
         bad("courier id mismatch", lambda d: d["state"]["couriers"]["c1"].__setitem__("courier_id", "cX"))
         bad("order holder mismatch", lambda d: [o for o in d["state"]["orders"] if o["order_id"] == "ord-0000003"][0].__setitem__("courier_id", "c2"))
-        bad("unknown format", lambda d: d.__setitem__("format", "dispatch-export-v3"))
+        bad("unknown format", lambda d: d.__setitem__("format", "dispatch-export-v4"))
         bad("idem malformed", lambda d: d["idem"].append([1]))
         bad("max_at below orders", lambda d: d["state"].__setitem__("max_at", 5))
 
 
+class ConvertV2(unittest.TestCase):
+    def test_adds_only_the_stage3_fields(self):
+        s3 = compat.convert_v2(V2["state"])
+        self.assertEqual(s3["traffic"], [{"from": 0, "seconds_per_block": 20}])
+        for cid, c in s3["couriers"].items():
+            old = V2["state"]["couriers"][cid]
+            self.assertEqual((c["shift"], c["last_report_at"]), (None, None))
+            self.assertEqual({k: v for k, v in c.items() if k not in ("shift", "last_report_at")}, old)
+        for o, old in zip(s3["orders"], V2["state"]["orders"]):
+            self.assertIsNone(o["scheduled_for"])
+            self.assertEqual({k: v for k, v in o.items() if k != "scheduled_for"}, old)
+        for k in ("restaurants", "customers", "ops_token", "ledger", "plans", "max_at", "next_seq"):
+            self.assertEqual(s3[k], V2["state"][k])
+
+    def test_input_not_mutated(self):
+        before = copy.deepcopy(V2)
+        compat.convert_v2(V2["state"])
+        self.assertEqual(V2, before)
+
+    def test_domain_accepts_it_and_round_trips(self):
+        st = domain.State.from_doc(compat.convert_v2(V2["state"]))
+        self.assertEqual(domain.State.from_doc(st.to_doc()).to_doc(), st.to_doc())
+
+    def test_stored_responses_byte_exact(self):
+        state, idem = store.parse_export(V2, domain.State)
+        self.assertEqual(len(idem), len(V2["idem"]))
+        for scope, key, fp, status, body in V2["idem"]:
+            self.assertEqual(idem[(tuple(scope), key)], (fp, status, body))
+            self.assertNotIn("eta", json.dumps(body))
+
+    def test_hostile_stage2_documents(self):
+        def bad(name, f):
+            d = copy.deepcopy(V2)
+            f(d)
+            with self.assertRaises(ValueError, msg=name):
+                store.parse_export(d, domain.State)
+        bad("extra state key", lambda d: d["state"].__setitem__("traffic", []))
+        bad("missing plans", lambda d: d["state"].pop("plans"))
+        bad("courier extra field", lambda d: d["state"]["couriers"]["c1"].__setitem__("shift", None))
+        bad("courier missing field", lambda d: d["state"]["couriers"]["c1"].pop("capacity"))
+        bad("order already scheduled", lambda d: d["state"]["orders"][0].__setitem__("scheduled_for", 5))
+        bad("couriers not dict", lambda d: d["state"].__setitem__("couriers", []))
+        bad("orders not list", lambda d: d["state"].__setitem__("orders", {}))
+        bad("order not dict", lambda d: d["state"]["orders"].append(1))
+        bad("route names unknown order", lambda d: d["state"]["couriers"]["c1"]["route"].append(
+            {"order_id": "nope", "action": "dropoff"}))
+        bad("idem malformed", lambda d: d["idem"].append([1]))
+
+
 class ImportThroughService(Inproc):
+    def test_import_v2_then_continue_day(self):
+        c = self.start()
+        c.reset()
+        self.assertEqual(c.call("POST", "/_test/import", V2)[0], 204)
+        st, body = c.call("GET", "/couriers", None, "tops")
+        byid = {x["courier_id"]: x for x in body["couriers"]}
+        old = {x["courier_id"]: x for x in V2["state"]["couriers"].values()}
+        for cid, x in byid.items():
+            self.assertIsNone(x["shift"])
+            for k in ("capacity", "order_ids", "route", "status", "location", "delivered_count"):
+                self.assertEqual(x[k], old[cid][k], (cid, k))
+        st, o = c.call("GET", "/orders/ord-0000001", None, "tops")
+        self.assertEqual((st, o["scheduled_for"]), (200, None))
+        self.assertEqual(o["eta"] is None, o["status"] not in ("dispatched", "picked_up"))
+        # a response completed before the export is repeated exactly
+        scope, key, fp, status, first = V2["idem"][0]
+        self.assertEqual(c.call("POST", "/orders", json.loads(fp.split(" ", 2)[2]), "tu1", key), (status, first))
+        # the day continues: 20 s per block, no shifts
+        st, r = c.call("POST", "/orders", {"restaurant_id": "r1", "dropoff": {"x": 30, "y": 18}, "price": 8400, "at": 900},
+                       "tu1", "after-1")
+        self.assertEqual(st, 201, r)
+        self.assertEqual(r["order"]["promised_by"], 900 + 600 + 20 * (20 + 6) + 900)
+
+
     def test_import_v1_then_continue_day(self):
         c = self.start()
         c.reset()
@@ -96,12 +172,12 @@ class ImportThroughService(Inproc):
         st, summ = c.call("GET", "/summary", None, "tops")
         self.assertEqual((summ["delivered"], summ["courier_total"]), (3, 3 * 860))
 
-    def test_export_is_v2_and_round_trips(self):
+    def test_export_is_v3_and_round_trips(self):
         c = self.start()
         c.reset()
         c.call("POST", "/_test/import", V1)
         doc = c.call("GET", "/_test/export")[1]
-        self.assertEqual(doc["format"], "dispatch-export-v2")
+        self.assertEqual(doc["format"], "dispatch-export-v3")
         self.assertEqual(c.call("POST", "/_test/import", doc)[0], 204)
         self.assertEqual(c.call("GET", "/_test/export")[1], doc)
         data = self.data

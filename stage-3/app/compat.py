@@ -1,9 +1,55 @@
-"""Upgrades: a stage-1 export (dispatch-export-v1) becomes a stage-2 state document."""
+"""Upgrades: a stage-1 export (dispatch-export-v1) becomes a stage-2 state document, and a stage-2 state
+document becomes a stage-3 one (no shifts, no schedules, 20 seconds per block all day)."""
 from . import money
 
 V1_STATE_KEYS = {"restaurants", "couriers", "customers", "ops_token", "orders", "ledger", "queues", "max_at",
                  "next_seq"}
 V1_COURIER_KEYS = {"courier_id", "token", "status", "location", "order_id", "delivered_count", "dispatched_at"}
+
+
+V2_STATE_KEYS = {"restaurants", "couriers", "customers", "ops_token", "orders", "ledger", "plans", "max_at",
+                 "next_seq"}
+V2_COURIER_KEYS = {"courier_id", "token", "capacity", "location", "order_ids", "route", "leave_at",
+                   "delivered_count"}
+DEFAULT_TRAFFIC = [{"from": 0, "seconds_per_block": 20}]
+
+
+def convert_v2(s):
+    """v2 state document -> v3 (adds traffic, courier shift/last_report_at, order scheduled_for).
+    Raises ValueError for anything that is not a well-formed stage-2 state."""
+    try:
+        return _convert_v2(s)
+    except ValueError:
+        raise
+    except Exception as e:
+        raise ValueError("not a stage-2 state: %r" % (e,))
+
+
+def _convert_v2(s):
+    if not isinstance(s, dict) or set(s) != V2_STATE_KEYS:
+        raise ValueError("stage-2 state keys")
+    if not isinstance(s["couriers"], dict) or not isinstance(s["orders"], list):
+        raise ValueError("stage-2 state shape")
+    couriers = {}
+    for cid, c in s["couriers"].items():
+        if not isinstance(c, dict) or set(c) != V2_COURIER_KEYS:
+            raise ValueError("courier")
+        rec = dict(c)
+        rec["shift"] = None
+        rec["last_report_at"] = None
+        couriers[cid] = rec
+    orders = []
+    for o in s["orders"]:
+        if not isinstance(o, dict) or "scheduled_for" in o:
+            raise ValueError("order")
+        rec = dict(o)
+        rec["scheduled_for"] = None
+        orders.append(rec)
+    out = dict(s)
+    out["couriers"] = couriers
+    out["orders"] = orders
+    out["traffic"] = [dict(e) for e in DEFAULT_TRAFFIC]
+    return out
 
 
 def convert_state(s):
