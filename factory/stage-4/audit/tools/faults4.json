@@ -1,0 +1,202 @@
+[
+ {
+  "id": "S4F01",
+  "desc": "cancel allowed when dispatched",
+  "file": "app/domain.py",
+  "old": "if o[\"status\"] != \"placed\":\n            raise ApiError(409, \"too_late\"",
+  "new": "if o[\"status\"] not in (\"placed\", \"dispatched\"):\n            raise ApiError(409, \"too_late\"",
+  "restart": false
+ },
+ {
+  "id": "S4F02",
+  "desc": "dispatch guard ignores offline",
+  "file": "app/domain.py",
+  "old": "and _on_shift(self.couriers[cid], at) and not self.couriers[cid][\"offline\"]",
+  "new": "and _on_shift(self.couriers[cid], at)",
+  "restart": false
+ },
+ {
+  "id": "S4F03",
+  "desc": "overdue guard ignores offline",
+  "file": "app/domain.py",
+  "old": "if not c[\"route\"] and _on_shift(c, at) and not c[\"offline\"])",
+  "new": "if not c[\"route\"] and _on_shift(c, at))",
+  "restart": false
+ },
+ {
+  "id": "S4F04",
+  "desc": "overdue guard picks highest courier_id",
+  "file": "app/domain.py",
+  "old": "self._dispatch(idle.pop(0)",
+  "new": "self._dispatch(idle.pop()",
+  "restart": false
+ },
+ {
+  "id": "S4F05",
+  "desc": "offline sends started orders back to placed",
+  "file": "app/domain.py",
+  "old": "returned = self._revert([x for x in c[\"order_ids\"] if not _started(self.orders[x])], c, at, t)",
+  "new": "returned = self._revert(list(c[\"order_ids\"]), c, at, t)",
+  "restart": false
+ },
+ {
+  "id": "S4F06",
+  "desc": "second offline accepted",
+  "file": "app/domain.py",
+  "old": "        if c[\"offline\"]:\n            raise ApiError(409, \"wrong_state\", \"the courier is already offline\")",
+  "new": "        if False:\n            raise ApiError(409, \"wrong_state\", \"the courier is already offline\")",
+  "restart": false
+ },
+ {
+  "id": "S4F07",
+  "desc": "late offline accepted",
+  "file": "app/domain.py",
+  "old": "        self._stale(at)\n        c = self.couriers[courier_id]\n        if c[\"offline\"]:",
+  "new": "        c = self.couriers[courier_id]\n        if c[\"offline\"]:",
+  "restart": false
+ },
+ {
+  "id": "S4F08",
+  "desc": "undo keeps the ledger entry",
+  "file": "app/domain.py",
+  "old": "t.ledger_removed.append(oid)\n            self._ledger_drop([oid])",
+  "new": "pass",
+  "restart": true
+ },
+ {
+  "id": "S4F09",
+  "desc": "undo does not lower delivered_count",
+  "file": "app/domain.py",
+  "old": "c[\"delivered_count\"] -= 1\n            c[\"order_ids\"].insert",
+  "new": "c[\"order_ids\"].insert",
+  "restart": false
+ },
+ {
+  "id": "S4F10",
+  "desc": "undo leaves the pay on the orders",
+  "file": "app/domain.py",
+  "old": "self.orders[x][\"pay\"] -= share",
+  "new": "pass",
+  "restart": false
+ },
+ {
+  "id": "S4F11",
+  "desc": "undo does not restore location",
+  "file": "app/domain.py",
+  "old": "c[\"location\"] = dict(u[\"location\"])",
+  "new": "pass",
+  "restart": false
+ },
+ {
+  "id": "S4F12",
+  "desc": "undo keeps orders dispatched since",
+  "file": "app/domain.py",
+  "old": "returned = self._revert([x for x in u[\"since\"] if x in c[\"order_ids\"]], c, at, t)",
+  "new": "returned = []",
+  "restart": false
+ },
+ {
+  "id": "S4F13",
+  "desc": "undo wrong_order never refused",
+  "file": "app/domain.py",
+  "old": "if body[\"order_id\"] != u[\"order_id\"]:",
+  "new": "if False:",
+  "restart": false
+ },
+ {
+  "id": "S4F14",
+  "desc": "undo route may be reordered (must_start ignored)",
+  "file": "app/domain.py",
+  "old": "self._settle(dec, at, None, t)  # on its way",
+  "new": "self._settle(dec, at, courier_id, t)  # on its way",
+  "restart": false
+ },
+ {
+  "id": "S4F15",
+  "desc": "route accepts dropoff between the pickups",
+  "file": "app/domain.py",
+  "old": "            for act in (\"pickup\", \"second_pickup\"):\n                if (oid, act) in pos and pos[(oid, act)] > pos[(oid, \"dropoff\")]:\n                    return False",
+  "new": "            for act in (\"pickup\",):\n                if (oid, act) in pos and pos[(oid, act)] > pos[(oid, \"dropoff\")]:\n                    return False",
+  "restart": false
+ },
+ {
+  "id": "S4F16",
+  "desc": "dispatch of a non-placed order allowed",
+  "file": "app/domain.py",
+  "old": "and oid in self.pending and oid not in used_o",
+  "new": "and oid in self.orders and oid not in used_o",
+  "restart": false
+ },
+ {
+  "id": "S4F17",
+  "desc": "pay boards only after the first-restaurant pickup",
+  "file": "app/domain.py",
+  "old": "aboard = [x for x in c[\"order_ids\"] if _started(self.orders[x])]",
+  "new": "aboard = [x for x in c[\"order_ids\"] if self.orders[x][\"picked_up_at\"] is not None]",
+  "restart": false
+ },
+ {
+  "id": "S4F18",
+  "desc": "second restaurant share rounds up",
+  "file": "app/money.py",
+  "old": "second = restaurants // 2 if two else 0",
+  "new": "second = (restaurants + 1) // 2 if two else 0",
+  "restart": false
+ },
+ {
+  "id": "S4F19",
+  "desc": "cancelled orders valued as undelivered",
+  "file": "app/domain.py",
+  "old": "            if o[\"status\"] == \"cancelled\":\n                cancelled += 1  # value 0, even if it had been counted as lost\n            elif o[\"status\"] == \"delivered\":",
+  "new": "            if o[\"status\"] == \"cancelled\":\n                cancelled += 1\n            if o[\"status\"] == \"delivered\":",
+  "restart": false
+ },
+ {
+  "id": "S4F20",
+  "desc": "restaurant_total ignores the second share",
+  "file": "app/domain.py",
+  "old": "sum(e[\"restaurant\"] + e[\"second_restaurant\"] for e in self.led)",
+  "new": "sum(e[\"restaurant\"] for e in self.led)",
+  "restart": false
+ },
+ {
+  "id": "S4F21",
+  "desc": "offline courier leaves at its old leave time",
+  "file": "app/domain.py",
+  "old": "c[\"leave_at\"] = at if c[\"route\"] else None  # it has not left yet",
+  "new": "c[\"leave_at\"] = c[\"leave_at\"] if c[\"route\"] else None  # it has not left yet",
+  "restart": false
+ },
+ {
+  "id": "S4F22",
+  "desc": "undo: courier sets out at its old leave time",
+  "file": "app/domain.py",
+  "old": "c[\"undo\"], c[\"last_report_at\"], c[\"leave_at\"] = None, at, at",
+  "new": "c[\"undo\"], c[\"last_report_at\"], c[\"leave_at\"] = None, at, c[\"leave_at\"]",
+  "restart": false
+ },
+ {
+  "id": "S4F23",
+  "desc": "promised_by of a two-restaurant order uses the first ready time",
+  "file": "app/domain.py",
+  "old": "rr = max(ready, sready)",
+  "new": "rr = ready",
+  "restart": false
+ },
+ {
+  "id": "S4F24",
+  "desc": "eta ignores the second restaurant ready time",
+  "file": "app/eta.py",
+  "old": "dest, ready = state.restaurants[o[\"second_restaurant_id\"]], o[\"second_ready_at\"]",
+  "new": "dest, ready = state.restaurants[o[\"second_restaurant_id\"]], None",
+  "restart": false
+ },
+ {
+  "id": "S4F25",
+  "desc": "as_of keeps cancelled_at after as_of",
+  "file": "app/history.py",
+  "old": "for f in (\"picked_up_at\", \"second_picked_up_at\", \"delivered_at\", \"cancelled_at\"):",
+  "new": "for f in (\"picked_up_at\", \"second_picked_up_at\", \"delivered_at\"):",
+  "restart": false
+ }
+]

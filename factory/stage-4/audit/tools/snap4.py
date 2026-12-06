@@ -59,7 +59,7 @@ def main():
         print("passed=1 failed=0")
         return
     d = json.load(open(f))
-    new = state(url)
+    new = json.loads(json.dumps(state(url)))
     for k in d["state"]:
         chk("state " + k, new[k] == d["state"][k], (str(new[k])[:200], str(d["state"][k])[:200]))
     for m, p, b, tok, k, s, t in d["stored"]:

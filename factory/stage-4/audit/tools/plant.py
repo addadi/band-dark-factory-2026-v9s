@@ -22,7 +22,7 @@ def free(p):
 
 
 def run(rev, faults, extra_cmd=None):
-    base = f"/var/tmp/sx-auditor/plant-{rev[:8]}"
+    base = os.environ.get("PLANT_BASE") or f"/var/tmp/sx-auditor/plant-{rev[:8]}"
     shutil.rmtree(base, ignore_errors=True)
     os.makedirs(base)
     out = []
