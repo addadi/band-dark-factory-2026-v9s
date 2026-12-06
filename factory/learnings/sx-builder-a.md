@@ -33,3 +33,9 @@
 - A test I wrote read `status` from a v2 internal record (my defect, caught by B's run): derive expected values from the source document's own fields.
 - B's review found a real gap (imported couriers had `last_report_at` null): when a new field has a history-derived meaning, derive it in the converter from the old document instead of defaulting to null.
 - Copy scratch scripts out before removing a worktree (stage 2 lesson held: nothing lost this stage).
+
+## Stage 4 time sinks (added at freeze)
+- Building A1-A3 against B's published doc shape (design-b.md) before B1 landed worked: all three slices were READY-ready at minute ~25 and passed 201/201 the first time they met B's code. Keep publishing and reading the design file first.
+- 33 first-run failures against B1-B3 were all check defects (cancel check without Idempotency-Key, to_pickup for second_pickup, restaurant_total); classify with the requirement id before touching code, and run the full suite, not single checks, after the Tester's fix.
+- The real-screens capture crossed the freeze by seconds (a one-line script change plus 30 PNGs). Start the screenshot pass as soon as the service runs, not after the last review; commit the script with the first screens.
+- Reviews with one probe per clause table (offline/undo refusal order, as_of) stayed ~3 min each.
