@@ -1,4 +1,4 @@
-"""Dispatch domain: state, routes, transitions, reads (Builder B), stage 2.
+"""Dispatch domain: state, routes, transitions, reads (Builder B), stage 3.
 
 Every mutation checks all of its refusals first, then mutates the live state and returns
 (status, body, delta); `apply_delta(delta)` re-applies exactly that effect (replay, import).
@@ -8,16 +8,17 @@ import os
 import sys
 import time
 
-from . import money
+from . import money, traffic
 
 ORDER_FIELDS = ("order_id", "customer_id", "restaurant_id", "dropoff", "price", "status", "placed_at",
-                "ready_at", "promised_by", "courier_id", "dispatched_at", "picked_up_at", "delivered_at")
+                "ready_at", "promised_by", "courier_id", "dispatched_at", "picked_up_at", "delivered_at",
+                "scheduled_for")
 ORDER_DOC_FIELDS = ORDER_FIELDS + ("pay",)
 COURIER_FIELDS = ("courier_id", "token", "capacity", "location", "order_ids", "route", "leave_at",
-                  "delivered_count")
+                  "delivered_count", "shift", "last_report_at")
 LEDGER_FIELDS = ("order_id", "courier_id", "restaurant_id", "price", "restaurant", "courier", "platform")
 DOC_KEYS = ("restaurants", "couriers", "customers", "ops_token", "orders", "ledger", "plans", "max_at",
-            "next_seq")
+            "next_seq", "traffic")
 DECISION_SECONDS = 0.35
 ACTIONS = ("pickup", "dropoff")
 
@@ -45,14 +46,16 @@ def _stop(oid, action):
     return {"order_id": oid, "action": action}
 
 
-def _pub_order(o):
+def _pub_order(o, eta=None):
     out = {k: o[k] for k in ORDER_FIELDS}
     out["dropoff"] = dict(o["dropoff"])
+    out["eta"] = eta
     return out
 
 
 def _rec_order(o):
-    out = _pub_order(o)
+    out = {k: o[k] for k in ORDER_FIELDS}
+    out["dropoff"] = dict(o["dropoff"])
     out["pay"] = o["pay"]
     return out
 
@@ -62,7 +65,13 @@ def _rec_courier(c):
     out["location"] = dict(c["location"])
     out["order_ids"] = list(c["order_ids"])
     out["route"] = [dict(s) for s in c["route"]]
+    out["shift"] = dict(c["shift"]) if c["shift"] else None
     return out
+
+
+def _on_shift(c, t):
+    sh = c["shift"]
+    return sh is None or sh["start"] <= t < sh["end"]
 
 
 def _status(c):
@@ -75,7 +84,8 @@ def _pub_courier(c):
     return {"courier_id": c["courier_id"], "status": _status(c), "location": dict(c["location"]),
             "order_id": c["route"][0]["order_id"] if c["route"] else None,
             "delivered_count": c["delivered_count"], "capacity": c["capacity"],
-            "order_ids": list(c["order_ids"]), "route": [dict(s) for s in c["route"]]}
+            "order_ids": list(c["order_ids"]), "route": [dict(s) for s in c["route"]],
+            "shift": dict(c["shift"]) if c["shift"] else None}
 
 
 def _clean_stops(stops, valid_order):
@@ -89,6 +99,14 @@ def _clean_stops(stops, valid_order):
             return None
         out.append(_stop(s["order_id"], s["action"]))
     return out
+
+
+def _etas(state, courier_ids):
+    try:
+        from . import eta
+    except ImportError:  # Builder A's module not there yet: no estimates
+        return {}
+    return eta.etas(state, courier_ids)
 
 
 class _Txn:
@@ -116,6 +134,7 @@ class State:
         self.ledger_idx = {}
         self.max_at = 0
         self.next_seq = 1
+        self.traffic = traffic.default_table()
         self.tokens = {}
         self.fallbacks = 0
 
@@ -123,6 +142,8 @@ class State:
     @classmethod
     def from_reset(cls, body):
         s = cls()
+        if body.get("traffic"):
+            s.traffic = [dict(e) for e in body["traffic"]]
         for r in body["restaurants"]:
             s.restaurants[r["restaurant_id"]] = {"x": r["location"]["x"], "y": r["location"]["y"],
                                                  "prep_seconds": r["prep_seconds"]}
@@ -130,7 +151,8 @@ class State:
             s.couriers[c["courier_id"]] = {
                 "courier_id": c["courier_id"], "token": c["token"], "capacity": c.get("capacity", 1),
                 "location": dict(c["location"]), "order_ids": [], "route": [], "leave_at": None,
-                "delivered_count": 0}
+                "delivered_count": 0, "shift": dict(c["shift"]) if c.get("shift") else None,
+                "last_report_at": None}
         for c in body["customers"]:
             s.customers[c["customer_id"]] = c["token"]
         s.ops_token = body["ops_token"]
@@ -155,6 +177,7 @@ class State:
             "plans": {cid: [dict(s) for s in p] for cid, p in self.plans.items()},
             "max_at": self.max_at,
             "next_seq": self.next_seq,
+            "traffic": [dict(e) for e in self.traffic],
         }
 
     @classmethod
@@ -198,6 +221,15 @@ class State:
 
         exact(doc, DOC_KEYS)
         s = cls()
+        need(isinstance(doc["traffic"], list) and doc["traffic"])
+        prev = None
+        s.traffic = []
+        for e in doc["traffic"]:
+            exact(e, ("from", "seconds_per_block"))
+            need(isint(e["from"]) and isint(e["seconds_per_block"], traffic.MIN_RATE, traffic.MAX_RATE))
+            need((prev is None and e["from"] == 0) or (prev is not None and e["from"] > prev), "traffic order")
+            prev = e["from"]
+            s.traffic.append(dict(e))
         need(isinstance(doc["restaurants"], dict))
         for rid, r in doc["restaurants"].items():
             sid(rid)
@@ -214,16 +246,25 @@ class State:
             need(sid(cid) == c["courier_id"])
             sid(c["token"])
             need(isint(c["delivered_count"]) and isint(c["capacity"], 1, 4))
+            sh = c["shift"]
+            if sh is not None:
+                exact(sh, ("start", "end"))
+                need(isint(sh["start"]) and isint(sh["end"]) and sh["start"] < sh["end"], "bad shift")
+                sh = {"start": sh["start"], "end": sh["end"]}
             need(isinstance(c["order_ids"], list) and all(isinstance(o, str) for o in c["order_ids"]))
             rec = dict(c)
             rec["location"] = loc(c["location"])
             rec["order_ids"] = list(c["order_ids"])
             rec["route"] = stops(c["route"])
+            rec["shift"] = sh
+            need(c["last_report_at"] is None or isint(c["last_report_at"]))
             s.couriers[cid] = rec
         s._index_tokens()
         need(len(s.tokens) == len(s.couriers) + len(s.customers) + 1, "duplicate tokens")
         need(isint(doc["max_at"]) and isint(doc["next_seq"], 1))
         s.max_at, s.next_seq = doc["max_at"], doc["next_seq"]
+        for c in s.couriers.values():
+            need(c["last_report_at"] is None or c["last_report_at"] <= s.max_at)
         need(isinstance(doc["orders"], list))
         prev = None
         for o in doc["orders"]:
@@ -233,8 +274,12 @@ class State:
             rest = s.restaurants[o["restaurant_id"]]
             drop = loc(o["dropoff"])
             need(isint(o["price"], 1000, 100000) and isint(o["placed_at"], 0, s.max_at) and isint(o["pay"]))
-            need(o["ready_at"] == o["placed_at"] + rest["prep_seconds"])
-            need(o["promised_by"] == o["ready_at"] + money.travel(rest, drop) + 900)
+            sf = o["scheduled_for"]
+            if sf is None:
+                need(o["ready_at"] == o["placed_at"] + rest["prep_seconds"])
+            else:
+                need(isint(sf) and sf >= o["placed_at"] + rest["prep_seconds"] and o["ready_at"] == sf)
+            need(o["promised_by"] == o["ready_at"] + traffic.travel(rest, drop, o["ready_at"], s.traffic) + 900)
             key = (o["placed_at"], oid)
             need(prev is None or key > prev, "orders out of order")
             prev = key
@@ -352,7 +397,7 @@ class State:
     def _cand(o):
         return {"order_id": o["order_id"], "restaurant_id": o["restaurant_id"], "dropoff": o["dropoff"],
                 "price": o["price"], "placed_at": o["placed_at"], "ready_at": o["ready_at"],
-                "promised_by": o["promised_by"]}
+                "promised_by": o["promised_by"], "scheduled_for": o["scheduled_for"]}
 
     def _view(self, at, event):
         own = event["courier_id"] if event["kind"] == "report" else None
@@ -360,7 +405,9 @@ class State:
         for cid, c in self.couriers.items():
             couriers[cid] = {"capacity": c["capacity"], "location": c["location"], "leave_at": c["leave_at"],
                              "route": list(c["route"]), "order_ids": list(c["order_ids"]),
-                             "on_its_way": bool(c["route"]) and cid != own}
+                             "on_its_way": bool(c["route"]) and cid != own,
+                             "shift": dict(c["shift"]) if c["shift"] else None,
+                             "last_report_at": c["last_report_at"]}
             for oid in c["order_ids"]:
                 o = self.orders[oid]
                 d = self._cand(o)
@@ -370,8 +417,9 @@ class State:
             d = self._cand(o)
             d["picked_up"] = False
             orders[oid] = d
-        return {"at": at, "restaurants": self.restaurants, "couriers": couriers, "orders": orders,
-                "pending": list(self.pending), "plans": {cid: list(p) for cid, p in self.plans.items()}}
+        return {"at": at, "max_at": at, "traffic": self.traffic, "restaurants": self.restaurants,
+                "couriers": couriers, "orders": orders, "pending": list(self.pending),
+                "plans": {cid: list(p) for cid, p in self.plans.items()}}
 
     def _last_resort(self, view, event):
         """Domain-internal decision: used only when the selected policy and base both fail."""
@@ -386,8 +434,9 @@ class State:
         dispatches = []
         for oid in pend:
             r = view["restaurants"][orders[oid]["restaurant_id"]]
-            best = min((cid for cid in room if room[cid] > 0),
-                       key=lambda cid: (money.travel(view["couriers"][cid]["location"], r), cid), default=None)
+            best = min((cid for cid in room if room[cid] > 0 and _on_shift(view["couriers"][cid], view["at"])),
+                       key=lambda cid: (traffic.travel(view["couriers"][cid]["location"], r, view["at"],
+                                                       view["traffic"]), cid), default=None)
             if best is None:
                 continue
             room[best] -= 1
@@ -467,6 +516,7 @@ class State:
                 continue
             if (isinstance(cid, str) and isinstance(oid, str) and cid in self.couriers
                     and len(self.couriers[cid]["order_ids"]) < self.couriers[cid]["capacity"]
+                    and _on_shift(self.couriers[cid], at)
                     and oid in self.pending and oid not in used_o):
                 used_o.add(oid)
                 self._dispatch(cid, oid, at, t)
@@ -484,12 +534,13 @@ class State:
         over = [o for o in self.pending.values() if o["promised_by"] <= at]
         if over:
             over.sort(key=lambda o: (o["promised_by"], o["order_id"]))
-            idle = [cid for cid, c in self.couriers.items() if not c["route"]]
+            idle = [cid for cid, c in self.couriers.items() if not c["route"] and _on_shift(c, at)]
             for o in over:
                 if not idle:
                     break
                 r = self.restaurants[o["restaurant_id"]]
-                best = min(idle, key=lambda cid: (money.travel(self.couriers[cid]["location"], r), cid))
+                best = min(idle, key=lambda cid: (traffic.travel(self.couriers[cid]["location"], r, at,
+                                                                 self.traffic), cid))
                 idle.remove(best)
                 self._dispatch(best, o["order_id"], at, t)
         plans = dec.get("plans")
@@ -508,7 +559,7 @@ class State:
         self.plans = new
 
     def _delta(self, at, t):
-        self.max_at = at
+        at = self.max_at = max(self.max_at, at)
         plans = {}
         for cid in set(t.plans_before) | set(self.plans):
             now = self.plans.get(cid, [])
@@ -532,13 +583,14 @@ class State:
         self._stale(at)
         rest = self.restaurants[body["restaurant_id"]]
         oid = "ord-%07d" % self.next_seq
-        ready = at + rest["prep_seconds"]
+        sched = body.get("scheduled_for")
+        ready = at + rest["prep_seconds"] if sched is None else sched
         order = {"order_id": oid, "customer_id": customer_id, "restaurant_id": body["restaurant_id"],
                  "dropoff": dict(body["dropoff"]), "price": body["price"], "status": "placed",
                  "placed_at": at, "ready_at": ready,
-                 "promised_by": ready + money.travel(rest, body["dropoff"]) + 900,
+                 "promised_by": ready + traffic.travel(rest, body["dropoff"], ready, self.traffic) + 900,
                  "courier_id": None, "dispatched_at": None, "picked_up_at": None, "delivered_at": None,
-                 "pay": 0}
+                 "scheduled_for": sched, "pay": 0}
         dec = self._decide(at, {"kind": "order", "at": at, "order": self._cand(order)})
         if dec.get("accept") is not True:
             raise ApiError(409, "no_capacity", "the order cannot be delivered")
@@ -551,14 +603,20 @@ class State:
         t.orders.add(oid)
         self._settle(dec, at, None, t)
         delta = self._delta(at, t)
-        return 201, {"order": _pub_order(order), "dispatches": t.dispatches,
+        return 201, {"order": self._render(order), "dispatches": t.dispatches,
                      "routes": self._routes_out(t)}, delta
 
     def report(self, courier_id, body):
         at = body["at"]
-        self._stale(at)
         c = self.couriers[courier_id]
         oid, event = body["order_id"], body["event"]
+        # a late report is stale only against the courier's own previous report and the order's dispatch
+        last = c["last_report_at"]
+        if last is not None and at < last:
+            raise ApiError(409, "stale_time", "at %d is lower than the courier's previous report at %d" % (at, last))
+        if event == "picked_up" and oid in c["order_ids"] and at < self.orders[oid]["dispatched_at"]:
+            raise ApiError(409, "stale_time", "at %d is lower than dispatched_at %d" % (
+                at, self.orders[oid]["dispatched_at"]))
         if oid not in c["order_ids"]:
             raise ApiError(409, "wrong_order", "the courier does not hold this order")
         o = self.orders[oid]
@@ -593,9 +651,12 @@ class State:
             self.ledger_idx[oid] = len(self.led)
             self.led.append(entry)
             t.ledger.append(dict(entry))
-        c["leave_at"] = at if c["route"] else None
-        self._settle(self._decide(at, {"kind": "report", "at": at, "courier_id": courier_id}), at, courier_id, t)
-        delta = self._delta(at, t)
+        c["last_report_at"] = at
+        now = max(self.max_at, at)  # decisions are made at the highest accepted `at`
+        c["leave_at"] = now if c["route"] else None
+        dec = self._decide(now, {"kind": "report", "at": at, "courier_id": courier_id})
+        self._settle(dec, now, courier_id, t)
+        delta = self._delta(now, t)
         return 200, {"courier": _pub_courier(c), "dispatches": t.dispatches,
                      "routes": self._routes_out(t)}, delta
 
@@ -608,10 +669,19 @@ class State:
         return 200, {"dispatches": t.dispatches, "routes": self._routes_out(t)}, delta
 
     # ---------------------------------------------------------------- reads
+    def _render(self, o):
+        return self._render_many([o])[0]
+
+    def _render_many(self, orders):
+        """Public order objects; `eta` for the dispatched / picked_up ones (one estimate per courier)."""
+        cids = sorted({o["courier_id"] for o in orders if o["status"] in ("dispatched", "picked_up")})
+        etas = _etas(self, cids) if cids else {}
+        return [_pub_order(o, etas.get(o["order_id"])) for o in orders]
+
     def get_order(self, oid):
         if oid not in self.orders:
             raise ApiError(404, "not_found", "unknown order")
-        return 200, _pub_order(self.orders[oid])
+        return 200, self._render(self.orders[oid])
 
     def get_courier(self, cid):
         if cid not in self.couriers:
@@ -643,7 +713,7 @@ class State:
         status = query.get("status")
         out, more = self._page(self.order_ids, self.order_idx, self.orders.__getitem__, query,
                                (lambda o: o["status"] == status) if status else None)
-        return 200, {"orders": [_pub_order(o) for o in out], "has_more": more}
+        return 200, {"orders": self._render_many(out), "has_more": more}
 
     def ledger(self, query):
         out, more = self._page(range(len(self.led)), self.ledger_idx, self.led.__getitem__, query)

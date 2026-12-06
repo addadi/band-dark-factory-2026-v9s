@@ -6,6 +6,7 @@ EVENTS = ("picked_up", "delivered")
 MAX_COORD = 399
 PRICE_MIN, PRICE_MAX = 1000, 100000
 MAX_CAPACITY = 4
+RATE_MIN, RATE_MAX = 5, 120
 
 
 def fail(message):
@@ -58,9 +59,38 @@ def items(body, key, fields, optional=()):
     return lst
 
 
+def traffic_table(v):
+    if not isinstance(v, list) or not v:
+        fail("traffic must be a non-empty list")
+    out, prev = [], None
+    for e in v:
+        obj(e, "traffic item", ("from", "seconds_per_block"))
+        f, s = e["from"], e["seconds_per_block"]
+        if not is_int(f) or f < 0:
+            fail("traffic from must be an integer of 0 or more")
+        if prev is None and f != 0:
+            fail("the first traffic entry must start at 0")
+        if prev is not None and f <= prev:
+            fail("traffic from must be strictly rising")
+        if not is_int(s) or not RATE_MIN <= s <= RATE_MAX:
+            fail("seconds_per_block must be an integer in %d..%d" % (RATE_MIN, RATE_MAX))
+        prev = f
+        out.append({"from": f, "seconds_per_block": s})
+    return out
+
+
+def shift(v):
+    obj(v, "shift", ("start", "end"))
+    s, e = v["start"], v["end"]
+    if not is_int(s) or not is_int(e) or s < 0 or s >= e:
+        fail("shift needs integers 0 <= start < end")
+    return {"start": s, "end": e}
+
+
 def reset(body):
-    obj(body, "body", ("restaurants", "couriers", "customers", "ops_token"))
-    out = {"restaurants": [], "couriers": [], "customers": []}
+    obj(body, "body", ("restaurants", "couriers", "customers", "ops_token"), ("traffic",))
+    out = {"restaurants": [], "couriers": [], "customers": [],
+           "traffic": traffic_table(body["traffic"]) if "traffic" in body else [{"from": 0, "seconds_per_block": 20}]}
     tokens = set()
 
     def token(v, what):
@@ -81,7 +111,7 @@ def reset(body):
         out["restaurants"].append({"restaurant_id": rid, "location": location(r["location"], "location"),
                                    "prep_seconds": r["prep_seconds"]})
     seen = set()
-    for c in items(body, "couriers", ("courier_id", "location", "token"), ("capacity",)):
+    for c in items(body, "couriers", ("courier_id", "location", "token"), ("capacity", "shift")):
         cid = ident(c["courier_id"], "courier_id")
         if cid in seen:
             fail("duplicate courier_id")
@@ -90,7 +120,8 @@ def reset(body):
         if not is_int(cap) or not 1 <= cap <= MAX_CAPACITY:
             fail("capacity must be an integer from 1 to %d" % MAX_CAPACITY)
         out["couriers"].append({"courier_id": cid, "location": location(c["location"], "location"),
-                                "token": token(c["token"], "token"), "capacity": cap})
+                                "token": token(c["token"], "token"), "capacity": cap,
+                                "shift": shift(c["shift"]) if "shift" in c else None})
     seen = set()
     for c in items(body, "customers", ("customer_id", "token")):
         uid = ident(c["customer_id"], "customer_id")
@@ -103,15 +134,21 @@ def reset(body):
 
 
 def order(body, restaurants):
-    obj(body, "body", ("restaurant_id", "dropoff", "price", "at"))
+    obj(body, "body", ("restaurant_id", "dropoff", "price", "at"), ("scheduled_for",))
     rid = ident(body["restaurant_id"], "restaurant_id")
     if rid not in restaurants:
         fail("unknown restaurant_id")
     price = body["price"]
     if not is_int(price) or not PRICE_MIN <= price <= PRICE_MAX:
         fail("price must be an integer in %d..%d" % (PRICE_MIN, PRICE_MAX))
-    return {"restaurant_id": rid, "dropoff": location(body["dropoff"], "dropoff"), "price": price,
-            "at": at(body["at"])}
+    out = {"restaurant_id": rid, "dropoff": location(body["dropoff"], "dropoff"), "price": price,
+           "at": at(body["at"]), "scheduled_for": None}
+    if "scheduled_for" in body:
+        sf = body["scheduled_for"]
+        if not is_int(sf) or sf < out["at"] + restaurants[rid]["prep_seconds"]:
+            fail("scheduled_for must be an integer of at least at + prep_seconds")
+        out["scheduled_for"] = sf
+    return out
 
 
 def report(body):

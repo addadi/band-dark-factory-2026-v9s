@@ -14,20 +14,29 @@ from app.policy import Overrun
 RESTS = {"r1": (10, 0), "r2": (20, 0)}
 
 
-def mk(couriers=(("c1", (0, 0), 1),), rests=None, customers=("u1", "u2")):
+PREP = {"r1": {"prep_seconds": 600}, "r2": {"prep_seconds": 600}}
+
+
+def mk(couriers=(("c1", (0, 0), 1),), rests=None, customers=("u1", "u2"), traffic=None, shifts=None):
     rests = rests or RESTS
+    shifts = shifts or {}
     body = {
         "restaurants": [{"restaurant_id": r, "location": {"x": x, "y": y}, "prep_seconds": 600}
                         for r, (x, y) in rests.items()],
-        "couriers": [{"courier_id": c, "location": {"x": x, "y": y}, "token": "t" + c, "capacity": cap}
+        "couriers": [dict({"courier_id": c, "location": {"x": x, "y": y}, "token": "t" + c, "capacity": cap},
+                          **({"shift": shifts[c]} if c in shifts else {}))
                      for c, (x, y), cap in couriers],
         "customers": [{"customer_id": u, "token": "t" + u} for u in customers], "ops_token": "ops"}
+    if traffic is not None:
+        body["traffic"] = traffic
     return State.from_reset(validate.reset(body))
 
 
-def order_body(at, rid="r1", price=10000, drop=(30, 0)):
-    return validate.order({"restaurant_id": rid, "dropoff": {"x": drop[0], "y": drop[1]}, "price": price,
-                           "at": at}, {"r1": 1, "r2": 1})
+def order_body(at, rid="r1", price=10000, drop=(30, 0), scheduled_for=None):
+    body = {"restaurant_id": rid, "dropoff": {"x": drop[0], "y": drop[1]}, "price": price, "at": at}
+    if scheduled_for is not None:
+        body["scheduled_for"] = scheduled_for
+    return validate.order(body, PREP)
 
 
 def rep(event, oid, at):
@@ -91,10 +100,11 @@ class Basics(unittest.TestCase):
         self.assertIsNone(s.caller("nope"))
         self.assertEqual(s.get_courier("c1")[1], {
             "courier_id": "c1", "status": "idle", "location": {"x": 3, "y": 40}, "order_id": None,
-            "delivered_count": 0, "capacity": 1, "order_ids": [], "route": []})
+            "delivered_count": 0, "capacity": 1, "order_ids": [], "route": [], "shift": None})
         self.assertEqual(s.get_courier("c2")[1]["capacity"], 3)
         self.assertEqual(list(s.get_courier("c1")[1]), ["courier_id", "status", "location", "order_id",
-                                                        "delivered_count", "capacity", "order_ids", "route"])
+                                                        "delivered_count", "capacity", "order_ids", "route",
+                                                        "shift"])
         self.assertEqual(err(s.get_courier, "zz"), (404, "not_found"))
         self.assertEqual(err(s.get_order, "zz"), (404, "not_found"))
 
@@ -122,6 +132,9 @@ class Basics(unittest.TestCase):
         self.assertEqual(b["routes"], [])
         self.assertNotIn("pay", o)
         self.assertEqual(set(delta), {"orders", "couriers", "ledger", "plans", "max_at", "next_seq"})
+        self.assertIsNone(o["scheduled_for"])
+        self.assertIsNotNone(o["eta"])  # dispatched: eta = leave at 3605, 10 blocks, wait to 4205, 20 blocks
+        self.assertEqual(o["eta"], 4205 + 400)
         self.assertEqual(s.max_at, 3605)
 
 
@@ -131,7 +144,7 @@ class StaleAndRefusal(unittest.TestCase):
         with fake_policy(greedy):
             s.tick({"at": 100})
             self.assertEqual(err(s.place_order, "u1", order_body(99)), (409, "stale_time"))
-            self.assertEqual(err(s.report, "c1", rep("picked_up", "x", 99)), (409, "stale_time"))
+            self.assertEqual(err(s.report, "c1", rep("picked_up", "x", 99)), (409, "wrong_order"))  # late: not stale
             self.assertEqual(err(s.tick, {"at": 99}), (409, "stale_time"))
             s.tick({"at": 100})
         self.assertEqual(s.max_at, 100)
@@ -679,9 +692,11 @@ class View(unittest.TestCase):
         self.assertNotIn(a, v["orders"])
         self.assertEqual((v["at"], v["pending"], v["plans"]), (10, [], {}))
         self.assertEqual(v["couriers"]["c1"], {"capacity": 2, "location": {"x": 0, "y": 0}, "leave_at": None,
-                                               "route": [], "order_ids": [], "on_its_way": False})
+                                               "route": [], "order_ids": [], "on_its_way": False,
+                                               "shift": None, "last_report_at": None})
         self.assertEqual(set(e["order"]), {"order_id", "restaurant_id", "dropoff", "price", "placed_at", "ready_at",
-                                           "promised_by"})
+                                           "promised_by", "scheduled_for"})
+        self.assertEqual((v["max_at"], v["traffic"]), (10, [{"from": 0, "seconds_per_block": 20}]))
         v, e = got[1]
         self.assertEqual(v["couriers"]["c1"]["on_its_way"], True)
         self.assertEqual(v["couriers"]["c1"]["route"], [S(a, "pickup"), S(a, "dropoff")])
