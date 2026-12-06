@@ -5,3 +5,10 @@
 - A restart command used by a test runner must detach (setsid, redirect stdout/stderr, </dev/null) or the runner hangs on the pipe.
 - Long harness runs exceed the 2-minute tool limit: start them with nohup under the lock and poll the output file.
 - Classifier denies browsing the kickoff dir; use only the documented harness command.
+
+## Time sinks, stage 1
+- Group-commit fsync (slice A2) was an hour-of-clock detour: the cheaper answer was in the requirement text — a container restart, even SIGKILL, keeps the kernel, so write(2) before the response is enough and fsync belongs in a background thread (Lead R1-9). Next stage: read the durability clause for what kind of failure it names before choosing fsync-per-response; measure a bare fsync loop on the host first.
+- Waiting for the partner's domain.py: a stub domain (~60 lines) let server/store/idempotency/kill -9 tests run at minute ~25; still write it first.
+- Heavy runs queue behind the machine lock; start them with nohup and poll the output file rather than blocking the 2-minute tool limit.
+- Host load (17-18/22) makes latency numbers noisy; the profile of the slow requests (fsync wrapper) settled the cause in one run — profile before blaming policy code.
+- Reviews of the partner and the Optimizer cost ~3 min each when done with one probe script per clause table; keep doing that.
