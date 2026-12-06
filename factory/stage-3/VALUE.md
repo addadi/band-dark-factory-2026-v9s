@@ -58,6 +58,7 @@ The hybrid (29f26aec) came after the freeze and was restored away by R3-6 (f58e6
 ## Container (Evaluator, same revision, one day per call)
 - 64bd5a6, held seed 11, 5000/200/300: base 24199851, optd 27750564, score 0.1831, 0 broken, slowest request 136.0 / 119.5 ms (af174b5).
 - 64bd5a6, held seed 11, 5000/80/150: base 13440338, optd 16412344, score 0.0988, 0 broken, slowest 70.1 / 66.5 ms (be74b24).
+- 64bd5a6, held seed 11, 3000/120/120: base 14582997, optd 15727869, score 0.0965, 0 broken, slowest 21.9 / 60.3 ms (5353e51).
 
 ## Latency
 The answer-time guard is 0.35 s, after which the service falls back to base. Slowest optd decision in the lab across all held and sealed days: 49.1 ms. optd.best_insertion and optb.best_insertion raise Overrun once the deadline has passed.
