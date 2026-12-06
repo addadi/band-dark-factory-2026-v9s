@@ -72,5 +72,8 @@ Per-day tables:
 ## Container (Evaluator, same revision, one day per call)
 - 2cbdb650: base full11 broken on the first order (422 `second_restaurant_id`). B1–B3 were not in yet, so that pair cannot be scored (53e1840).
 
+## Known deviation (Builder A review of 2cbdb650, not changed before the freeze)
+The stage-4 starting-policy text says a two-restaurant order is on board from its first pickup. base.step() counts it as 0.5 per pickup made, so a plan with capacity >= 2 holding a half-picked two-restaurant order can be judged feasible one stop earlier than that definition. The service's dispatch guard checks capacity on held orders, so no rule breaks. The fix (count 1 at the first pickup, state n = (count, half-picked set)) is in factory/FOLLOWUPS.md.
+
 ## Latency
 The answer-time guard is 0.35 s, after which the service falls back to base. Slowest optd decision in the lab over held and sealed: 70.6 ms. base.best_insertion and optc.resequence raise base.Late, a TimeoutError, once the deadline has passed.
