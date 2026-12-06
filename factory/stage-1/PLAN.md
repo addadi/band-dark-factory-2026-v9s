@@ -91,3 +91,7 @@ At 200 couriers / 5,000 orders: every response ≤ **500 ms** measured in the co
 | T | all | Tester | checks/, REQMAP, GAPS | — | first batch T+10 |
 
 Slice `READY` → Tester; Tester's slice verdict → owner, cc Lead + Auditor.
+
+## PLAN update 15:32 (T+33)
+- Slice **A5** (Builder A, `app/store.py`, `app/server.py`; est 10 min, READY by 15:45): per R1-9, the journal record is written and flushed to the OS before the response; `os.fsync` leaves the response path (background or none). Tester re-checks with the kill -9 restart checks; Evaluator measures the full-volume day at the A5 revision.
+- Working rule 4: any latency over 0.5 s goes to the Lead with a profile at once (as the Optimizer did); no seat retries a timing failure more than once.
