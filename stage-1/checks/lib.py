@@ -26,7 +26,16 @@ def set_base(url):
 
 _local = threading.local()
 
-def call(method, path, body=None, token=None, headers=None, raw=None, timeout=12.0):
+_KEYN = [0]
+_RUN = "k%d-" % int(time.time())
+def fresh_key():
+    _KEYN[0] += 1
+    return _RUN + str(_KEYN[0])
+
+def needs_key(method, path):
+    return method == "POST" and (path == "/orders" or path == "/ticks" or (path.startswith("/couriers/") and path.endswith("/reports")))
+
+def call(method, path, body=None, token=None, headers=None, raw=None, timeout=12.0, nokey=False):
     """Returns (status, parsed_json_or_None, headers_dict, elapsed)."""
     h = {}
     if token is not None:
@@ -40,6 +49,8 @@ def call(method, path, body=None, token=None, headers=None, raw=None, timeout=12
         h["Content-Type"] = "application/json"
     if headers:
         h.update(headers)
+    if needs_key(method, path) and not nokey and not any(k.lower() == "idempotency-key" for k in h):
+        h["Idempotency-Key"] = fresh_key()
     t0 = time.time()
     c = http.client.HTTPConnection(BASE[0], BASE[1], timeout=timeout)
     try:
@@ -96,8 +107,8 @@ def place(at, rid="r1", drop=(30, 18), price=8400, cust=1, extra=None, headers=N
     if extra: body.update(extra)
     return call("POST", "/orders", body, utok(cust), headers=headers)
 
-def tick(at):
-    return call("POST", "/ticks", {"at": at}, OPS)
+def tick(at, headers=None):
+    return call("POST", "/ticks", {"at": at}, OPS, headers=headers)
 
 def report(c, event, oid, at, headers=None):
     return call("POST", "/couriers/c%d/reports" % c, {"event": event, "order_id": oid, "at": at}, ctok(c), headers=headers)
