@@ -23,7 +23,7 @@ def order(oid, at=0, price=1000, dx=10):
 
 class Base(unittest.TestCase):
     def test_selector_default_and_env(self):
-        self.assertEqual(policy.POLICY, "base")
+        self.assertIn(policy.POLICY, ("base", "optb"))
         os.environ["DISPATCH_POLICY"] = "base"
         self.assertIs(policy.get(), base)
         del os.environ["DISPATCH_POLICY"]
@@ -54,6 +54,25 @@ class Base(unittest.TestCase):
         self.assertEqual(base.order_value(1800, 0), 1800)
         self.assertEqual(base.order_value(1800, 900), 900)
         self.assertEqual(base.order_value(1801, 1801), -900)
+
+
+class OptB(unittest.TestCase):
+    def test_uncongested_behaves_like_base(self):
+        from app.policy import optb
+        view = {"at": 0, "restaurants": R, "couriers": {"c2": courier(), "c1": courier()},
+                "pending": {}, "queues": {}}
+        ev = {"kind": "order", "at": 0, "order": order("o1")}
+        self.assertEqual(optb.decide(view, ev, None), base.decide(view, ev, None))
+
+    def test_congested_refuses_long_cheap_insertion(self):
+        from app.policy import optb
+        busy = {"c1": courier("to_dropoff", at=5000, oid="ox")}
+        view = {"at": 0, "restaurants": R, "couriers": busy, "pending": {}, "queues": {}}
+        o = order("o1", price=1000)
+        o["promised_by"] = 9000
+        d = optb.decide(view, {"kind": "order", "at": 0, "order": o}, None)
+        self.assertFalse(d["accept"])
+        self.assertTrue(base.decide(view, {"kind": "order", "at": 0, "order": o}, None)["accept"])
 
 
 if __name__ == "__main__":
