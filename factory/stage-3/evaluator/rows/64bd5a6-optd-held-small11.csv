@@ -1,0 +1,3 @@
+mode,set,size,seed,run,value,ideal,slowest_ms,broken,reason,wall_s
+cand,held,1000:150:100,11,1,8117864,8703500,16.2,no,,9.8
+cand,held,200:10:20,11,1,950969,1781000,15.0,no,,1.5
