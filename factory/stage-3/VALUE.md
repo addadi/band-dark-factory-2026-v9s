@@ -38,6 +38,7 @@ It holds (> base), so the selector default would be optc; optd replaces it.
 | optc | stage-2 ship: end-time congestion charge + exact re-sequencing | 0.0768 | 0.0480 | – | 36.5 ms |
 | optc, MU=0 | re-sequencing only | 0.0424 | – | – | |
 | **optd** | busy-time congestion charge + exact re-sequencing | **0.1279** | **0.0781** | **0.0894** | 49.1 ms |
+| **optd hybrid (shipped, 29f26aec)** | as optd; uncongested → re-sequence only for strict value gain | **0.1300** | **0.0825** | **0.1030** (min 0.0219) | 51.6 ms |
 | optd, MIN_GAIN=1 | re-sequence only on strict value gain | 0.1241 | – | – | |
 | optd, MU=2 / MU=0.5 / B0=1000 / B0=3000 | charge settings | 0.0825 / 0.1113 / 0.1060 / 0.0769 | – | – | |
 
@@ -49,6 +50,10 @@ Per size, sealed: small 0.0409, light 0.0159, typical 0.1248, tight 0.1179, larg
 The light-day loss comes from re-sequencing; without it, optd equals base on those days. The strict-gain variant fixes light, but its tune mean is lower (0.1241), so it is not kept.
 
 Per-day tables: optimizer/held-optd.txt, optimizer/sealed-optd.txt, optimizer/held-optc.txt, optimizer/base-rows.txt.
+
+## Final candidate
+optd at 29f26aecb9f3a5d000d18c274b0bfe1fb6ca3884 (hybrid default). Rows: optimizer/held-optd-hybrid.txt, optimizer/sealed-optd-hybrid.txt.
+The sealed set was looked at twice: once for optd at 5987d5e (0.0894), and once for the final hybrid (0.1030), after the change was chosen on tune and held.
 
 ## Container (Evaluator, same revision, one day per call)
 - 64bd5a6, held seed 11, 5000/200/300: base 24199851, optd 27750564, score 0.1831, 0 broken, slowest request 136.0 / 119.5 ms (af174b5).
