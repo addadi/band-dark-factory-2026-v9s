@@ -60,6 +60,14 @@ def main(s1, s2, kind="s1"):
     # drive: c-first courier picks up (to_dropoff) ; another delivers fully (ledger entry) ; rest stay to_pickup
     cids = sorted(held)
     at = 2000
+    if kind == "s2":
+        for c_ in cids:
+            cur = js(s1, "GET", f"/couriers/{c_}", token="t" + c_)[1]
+            if cur["route"]:
+                st_ = cur["route"][0]
+                rec("POST", f"/couriers/{c_}/reports", {"event": "picked_up" if st_["action"] == "pickup" else "delivered", "order_id": st_["order_id"], "at": at}, "t" + c_, "c-first-" + c_)
+                at += 700
+        cids = []
     states = {}
     if cids:
         c = cids[0]

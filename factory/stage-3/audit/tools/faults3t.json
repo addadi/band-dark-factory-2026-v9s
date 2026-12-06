@@ -1,0 +1,23 @@
+[
+ {
+  "id": "S3F15",
+  "desc": "stale check only for orders the courier holds (R3-5 reverted)",
+  "file": "app/domain.py",
+  "old": "        known = self.orders.get(oid) if isinstance(oid, str) else None  # any known dispatched order, held or not\n        if event == \"picked_up\" and known is not None and known[\"dispatched_at\"] is not None \\\n                and at < known[\"dispatched_at\"]:",
+  "new": "        known = self.orders.get(oid) if isinstance(oid, str) else None\n        if event == \"picked_up\" and known is not None and oid in c[\"order_ids\"] and known[\"dispatched_at\"] is not None \\\n                and at < known[\"dispatched_at\"]:"
+ },
+ {
+  "id": "S3F16",
+  "desc": "stale check uses <= dispatched_at",
+  "file": "app/domain.py",
+  "old": "        known = self.orders.get(oid) if isinstance(oid, str) else None  # any known dispatched order, held or not\n        if event == \"picked_up\" and known is not None and known[\"dispatched_at\"] is not None \\\n                and at < known[\"dispatched_at\"]:",
+  "new": "        known = self.orders.get(oid) if isinstance(oid, str) else None  # any known dispatched order, held or not\n        if event == \"picked_up\" and known is not None and known[\"dispatched_at\"] is not None \\\n                and at <= known[\"dispatched_at\"]:"
+ },
+ {
+  "id": "S3F17",
+  "desc": "stale check applies to delivered too",
+  "file": "app/domain.py",
+  "old": "        known = self.orders.get(oid) if isinstance(oid, str) else None  # any known dispatched order, held or not\n        if event == \"picked_up\" and known is not None and known[\"dispatched_at\"] is not None \\\n                and at < known[\"dispatched_at\"]:",
+  "new": "        known = self.orders.get(oid) if isinstance(oid, str) else None  # any known dispatched order, held or not\n        if known is not None and known[\"dispatched_at\"] is not None \\\n                and at < known[\"dispatched_at\"]:"
+ }
+]

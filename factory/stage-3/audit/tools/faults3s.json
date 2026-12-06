@@ -1,0 +1,114 @@
+[
+ {
+  "id": "S3F01",
+  "desc": "rate lookup uses bisect_left (boundary rate)",
+  "file": "app/traffic.py",
+  "old": "bisect_right(froms, t)",
+  "new": "bisect_left(froms, t)",
+  "restart": false
+ },
+ {
+  "id": "S3F02",
+  "desc": "shift end inclusive",
+  "file": "app/domain.py",
+  "old": "sh[\"start\"] <= t < sh[\"end\"]",
+  "new": "sh[\"start\"] <= t <= sh[\"end\"]",
+  "restart": false
+ },
+ {
+  "id": "S3F03",
+  "desc": "late report refused below highest at",
+  "file": "app/domain.py",
+  "old": "if last is not None and at < last:",
+  "new": "if (last is not None and at < last) or at < self.max_at:",
+  "restart": false
+ },
+ {
+  "id": "S3F04",
+  "desc": "courier leaves at its own report at",
+  "file": "app/domain.py",
+  "old": "c[\"leave_at\"] = now if c[\"route\"] else None",
+  "new": "c[\"leave_at\"] = at if c[\"route\"] else None",
+  "restart": false
+ },
+ {
+  "id": "S3F05",
+  "desc": "late report decisions made at own at",
+  "file": "app/domain.py",
+  "old": "now = max(self.max_at, at)  # decisions",
+  "new": "now = at  # decisions",
+  "restart": false
+ },
+ {
+  "id": "S3F06",
+  "desc": "late picked_up before dispatched_at accepted",
+  "file": "app/domain.py",
+  "old": "if event == \"picked_up\" and oid in c[\"order_ids\"] and at < self.orders[oid][\"dispatched_at\"]:",
+  "new": "if False:",
+  "restart": false
+ },
+ {
+  "id": "S3F07",
+  "desc": "overdue guard ignores shift",
+  "file": "app/domain.py",
+  "old": "if not c[\"route\"] and _on_shift(c, at)]",
+  "new": "if not c[\"route\"]]",
+  "restart": false
+ },
+ {
+  "id": "S3F08",
+  "desc": "dispatch guard ignores shift",
+  "file": "app/domain.py",
+  "old": "                    and _on_shift(self.couriers[cid], at)\n                    and oid in self.pending",
+  "new": "                    and oid in self.pending",
+  "restart": false
+ },
+ {
+  "id": "S3F09",
+  "desc": "eta not clamped to highest at",
+  "file": "app/eta.py",
+  "old": "        if t < floor:\n            t = floor",
+  "new": "        if False:\n            t = floor",
+  "restart": false
+ },
+ {
+  "id": "S3F10",
+  "desc": "eta leave time ignores leave_at",
+  "file": "app/eta.py",
+  "old": "t = c[\"leave_at\"] if c[\"leave_at\"] is not None else floor",
+  "new": "t = floor",
+  "restart": false
+ },
+ {
+  "id": "S3F11",
+  "desc": "scheduled ready ignores scheduled_for",
+  "file": "app/domain.py",
+  "old": "ready = at + rest[\"prep_seconds\"] if sched is None else sched",
+  "new": "ready = at + rest[\"prep_seconds\"]",
+  "restart": false
+ },
+ {
+  "id": "S3F12",
+  "desc": "as_of keeps eta",
+  "file": "app/history.py",
+  "old": "    o[\"eta\"] = None  # no estimate in a read of the past (stage 3)\n",
+  "new": "    pass\n",
+  "restart": false
+ },
+ {
+  "id": "S3F13",
+  "desc": "last_report_at not recorded",
+  "file": "app/domain.py",
+  "old": "        c[\"last_report_at\"] = at\n        now",
+  "new": "        now",
+  "restart": true
+ },
+ {
+  "id": "S3F14",
+  "desc": "promised_by rate at placement",
+  "file": "app/domain.py",
+  "old": "\"promised_by\": ready + traffic.travel(rest, body[\"dropoff\"], ready, self.traffic) + 900,",
+  "new": "\"promised_by\": ready + traffic.travel(rest, body[\"dropoff\"], at, self.traffic) + 900,",
+  "restart": false
+ }
+]

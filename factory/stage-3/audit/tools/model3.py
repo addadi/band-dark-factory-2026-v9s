@@ -324,9 +324,9 @@ def run(seed, nc, no, capmax):
                 if s0 != 422:
                     bad(f"scheduled_for below at+prep -> {s0} {b0}")
             s, b = call("POST", "/orders", body, "tu1", key())
-            maxat = max(maxat, at)
             if s == 409:
                 continue
+            maxat = max(maxat, at)
             if s != 201:
                 bad(f"place@{at} -> {s} {b}"); continue
             o = b["order"]
