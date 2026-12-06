@@ -111,16 +111,32 @@ class url_ctx:
         if self.u: self.c.__exit__(*a)
         return False
 
-STRIP = {"capacity", "order_ids", "route", "shift"}
-def strip(c): return {k: v for k, v in c.items() if k not in STRIP}
+STRIP = {"capacity", "order_ids", "route", "shift", "offline"}
+def strip(c):
+    if "offline" in c: need(c["offline"] is False, "an imported courier is not offline: %s" % c)
+    return {k: v for k, v in c.items() if k not in STRIP}
+
+def lstrip(led):
+    """ledger of a later stage without the keys it added (second_restaurant_id null, second_restaurant 0 for imported entries)"""
+    out = {"entries": [], "has_more": led["has_more"]}
+    for e in led["entries"]:
+        if "second_restaurant_id" in e:
+            need(e["second_restaurant_id"] is None and e["second_restaurant"] == 0, "imported ledger entry with a second restaurant: %s" % e)
+        out["entries"].append({k: v for k, v in e.items() if k not in ("second_restaurant_id", "second_restaurant")})
+    return out
+
+def sstrip(s):
+    if "cancelled" in s: need(s["cancelled"] == 0, "an imported day has no cancelled order: %s" % s)
+    return {k: v for k, v in s.items() if k != "cancelled"}
 
 def ostrip(listing):
     """GET /orders listing of stage 3 without the keys later stages added (scheduled_for must be null for imported orders; eta an integer iff in flight)"""
     out = {"orders": [], "has_more": listing["has_more"]}
     for o in listing["orders"]:
         need(o["scheduled_for"] is None, "imported order %s has scheduled_for %r" % (o["order_id"], o["scheduled_for"]))
+        need(o["status"] != "cancelled" and all(o[k] is None for k in ("cancelled_at", "second_restaurant_id", "second_ready_at", "second_picked_up_at")), "imported order %s: %s" % (o["order_id"], o))
         need((o["status"] in ("dispatched", "picked_up")) == isinstance(o["eta"], int), "imported order %s: eta %r for status %s" % (o["order_id"], o["eta"], o["status"]))
-        out["orders"].append({k: v for k, v in o.items() if k not in ("scheduled_for", "eta")})
+        out["orders"].append({k: v for k, v in o.items() if k not in ("scheduled_for", "eta", "cancelled_at", "second_restaurant_id", "second_ready_at", "second_picked_up_at")})
     return out
 
 @check("S2up.stage1-export-imports-and-day-continues", "Upgrades: POST /_test/import accepts a document exported by the stage-1 service; every courier has capacity 1 and the day continues from where the export left it")
@@ -130,8 +146,8 @@ def _():
         r = call("POST", "/_test/import", doc)
         need(r[0] == 204, "import of a stage-1 export: expected 204, got %s %s" % (r[0], r[1]))
         need(ostrip(call("GET", "/orders?limit=200", token=OPS)[1]) == views["orders"], "orders differ after import")
-        need(call("GET", "/ledger?limit=200", token=OPS)[1] == views["ledger"], "ledger differs after import")
-        need(call("GET", "/summary", token=OPS)[1] == views["summary"], "summary differs after import: %s vs %s" % (call("GET", "/summary", token=OPS)[1], views["summary"]))
+        need(lstrip(call("GET", "/ledger?limit=200", token=OPS)[1]) == views["ledger"], "ledger differs after import")
+        need(sstrip(call("GET", "/summary", token=OPS)[1]) == views["summary"], "summary differs after import: %s vs %s" % (call("GET", "/summary", token=OPS)[1], views["summary"]))
         for i in range(1, 6):
             c = call("GET", "/couriers/c%d" % i, token=OPS)[1]
             v = views["couriers"][i - 1]
@@ -166,6 +182,8 @@ def _():
             need(strip(r1[1]["courier"]) == strip(r2[1]["courier"]) or r2[1]["dispatches"] != [], "%s courier: %s vs %s" % (n1, r1[1]["courier"], r2[1]["courier"]))
         else:
             if n1 == "orders": r2 = (r2[0], ostrip(r2[1]))
+            if n1 == "ledger": r2 = (r2[0], lstrip(r2[1]))
+            if n1 == "summary": r2 = (r2[0], sstrip(r2[1]))
             need(r1[1] == r2[1], "%s differs after import:\n stage1 %s\n stage2 %s" % (n1, json.dumps(r1[1])[:500], json.dumps(r2[1])[:500]))
 
 @check("S2up.import-rejects-foreign-documents", "Upgrades: anything that is not an export of an earlier stage (or of this one) is 422 validation_failed and changes nothing")

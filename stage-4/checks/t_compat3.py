@@ -5,7 +5,7 @@ orders, late-report state)."""
 import os, json, copy
 from lib import *
 import t_compat
-from t_compat import Stage1, ostrip, strip, free_port
+from t_compat import Stage1, ostrip, strip, lstrip, sstrip, free_port
 
 STAGE2 = os.environ.get("STAGE2_DIR") or os.path.normpath(os.path.join(t_compat.HERE, "..", "..", "stage-2"))
 
@@ -75,8 +75,8 @@ def _():
     r = call("POST", "/_test/import", doc)
     need(r[0] == 204, "import of a stage-2 export: expected 204, got %s %s" % (r[0], r[1]))
     need(ostrip(call("GET", "/orders?limit=200", token=OPS)[1]) == views["orders"], "orders differ after import")
-    need(call("GET", "/ledger?limit=200", token=OPS)[1] == views["ledger"], "ledger differs after import")
-    need(call("GET", "/summary", token=OPS)[1] == views["summary"], "summary differs after import")
+    need(lstrip(call("GET", "/ledger?limit=200", token=OPS)[1]) == views["ledger"], "ledger differs after import")
+    need(sstrip(call("GET", "/summary", token=OPS)[1]) == views["summary"], "summary differs after import")
     cs = call("GET", "/couriers", token=OPS)[1]["couriers"]
     need([c["shift"] for c in cs] == [None] * len(cs), "imported couriers have no shift: %s" % [c["shift"] for c in cs])
     need([strip(c) for c in cs] == [strip(c) for c in views["couriers"]] and [(c["capacity"], c["order_ids"], c["route"]) for c in cs] == [(c["capacity"], c["order_ids"], c["route"]) for c in views["couriers"]],
@@ -106,6 +106,7 @@ def _():
         if n1 == "orders":
             need(ostrip(r2[1]) == r1[1], "orders differ after import")
         elif n1 in ("ledger", "summary"):
+            r2 = (r2[0], lstrip(r2[1]) if n1 == "ledger" else sstrip(r2[1]))
             need(r1[1] == r2[1], "%s differs after a stage-2 import:\n stage2 %s\n stage3 %s" % (n1, json.dumps(r1[1])[:500], json.dumps(r2[1])[:500]))
         else:
             need(strip(r1[1]["courier"]) == strip(r2[1]["courier"]) and r1[1]["courier"]["delivered_count"] == r2[1]["courier"]["delivered_count"], "%s courier: %s vs %s" % (n1, r1[1]["courier"], r2[1]["courier"]))
