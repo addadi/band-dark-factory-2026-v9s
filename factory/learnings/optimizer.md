@@ -71,3 +71,14 @@
 - Builder A's review of the hybrid (29f26aec): STRICT is process-global and only order requests set it.
   In stage 4, compute it per request from the view (the backlog measure), so report decisions and
   post-restart decisions do not depend on the previous order.
+
+## Stage 4
+- O1 at T+5 (17:52) by coding against the plan's field names before Builder B's view doc landed;
+  the doc (bbb0b51) matched. Write the policy defensively for two shapes (kind=offline or
+  kind=report+event=offline) when the doc is late.
+- Carry-overs must be re-measured on the new stage's days: the stage-3 hybrid (+0.0044 held on
+  stage 3) lost on stage 4 (held 0.0814 vs 0.0882 without it), so it ships off.
+- The machine was loaded (load ~11), so a 15-day held run took ~9 min instead of ~2; plan the
+  candidate decision with that margin (held runs started 17:57 finished 18:16).
+- The lab = HTTP exact control needs every world randomness off on both sides: late reports and
+  mistaken reports (day["mistakes"] share 0).
