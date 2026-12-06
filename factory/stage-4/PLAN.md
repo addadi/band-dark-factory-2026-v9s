@@ -76,3 +76,6 @@ Every response ≤ 500 ms in the container at 200 couriers / 5,000 orders (stage
 
 ## Steer 18:13 (T+26)
 Builder B: no commit since 17:52 (bbb0b51) and the first runnable build (T+25) is due; domain.py/money.py/validate.py sit uncommitted while the 196-check suite fails on v3 shapes at 7b9a6b0. Builder B commits what passes now as B1 READY (cancellations, two-restaurant orders, v4 shapes), whatever B2/B3 parts are already done may ride along behind feature-complete tests, the rest follows as B2/B3. Working rule 4 (binding): no seat holds more than 15 minutes of work uncommitted.
+
+## Freeze 18:23 (T+36)
+All slices passed (A1–A3, B1–B3 at 5421440, verdict d6fa358; 205/205, nine guard modes). O1/O-ship: optd selected (2cbdb65), reviewed by Builder A (no blocking findings), run by the Tester's suite (stage-4/app at 5421440 selects optd), proven by the Evaluator's same-revision container pair 92c0ea5 at 0d1c196 (stage-4/app identical to HEAD): full 5000/200/300 seed 11 base 23,485,226, optd 24,441,828, score 0.0476, 0 broken, slowest 52.7 / 96.4 ms. optd ships under the Optimizer's rule. Working rule 1 applies from now: no commit to stage-4/ and no heavy run except to answer a FIX or the Auditor's VERIFY. Stage VERIFY at the freeze commit.
