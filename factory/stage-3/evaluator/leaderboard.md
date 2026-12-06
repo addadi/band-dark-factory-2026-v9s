@@ -9,4 +9,6 @@ Policy files at fbb7cad6 and 64bd5a6 are identical; 64bd5a6 accepts the stage-3 
 
 | held | 5000:80:150 | 11 | 13440338 | 16412344 | 0.0988 | no/no | 70.1 / 66.5 |
 
+| held | 3000:120:120 | 11 | 14582997 | 15727869 | 0.0965 | no/no | 21.9 / 60.3 |
+
 Not yet run: (3000,120,120) 11, (1000,150,100) 11, (200,10,20) 11, seeds 12, 13, sealed 21, 22.
