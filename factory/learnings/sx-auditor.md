@@ -7,3 +7,10 @@
 - S2 slowed me: (a) turn ended at 16:05 and I resumed at 16:29 — the replay model and compat were ready, so light runs after slices landed took minutes; keep polling `git log` at every checkpoint; (b) my own scratch leaked a service on port 19504 (Tester's run-guard.sh started by my gate) and broke a later guard run — use a fresh port per run, stop only exact PIDs I started; (c) Playwright path in the brief did not exist: use CHROMIUM=/usr/bin/chromium with --no-sandbox.
 - S2 worked: replay model (independent courier-app world, replays every response) is the strongest tool; planted faults on guards need test-only adversarial policies and replay assertions; H02 only fell once a guard mode isolated the single rule.
 - Stage 3 plan: copy audit/tools, re-run stage-1 probes2 + stage-2 model + console walk on every stage (regression blocks).
+
+## Stage 3
+- Slowed me: the VERIFY revision moved after the freeze (R3-5/R3-6) while my gate ran on the first one — read RULINGS and `git log <rev>..HEAD -- stage-N` before starting the gate, and run the gate on the revision the latest ruling names.
+- Port leaks from my own earlier natives broke the guard run again (19504/19508/19509); my own parallel guard run raced the gate's guard on the same port and scratch dir. Rule: the gate script starts by killing its own recorded pids, and no manual run uses a gate port while the gate runs.
+- My model bug (max_at advanced on a 409 order) cost ~15 min; models must advance state only on accepted responses.
+- Probes of earlier stages need a v-next shape pass at the start of each stage (not at the gate).
+- Add per-request timing to scenario.py; plant faults on the changed lines first (R3-5 change survived the suite).
