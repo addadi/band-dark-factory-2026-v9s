@@ -30,3 +30,12 @@ Catch rate: 19 / 20 detected (F13 survived). Not plantable on this machine: remo
 ## Survivors → behaviour the suite must cover
 - **F13 / §1.3 (and §1.1, §1.2)**: the dispatch guard is not exercised by anything. Behaviour: with a selected non-base policy that returns a dispatch naming a courier who is not idle (or an order already dispatched, or the same courier/order twice), no response contains it, and no courier ends up carrying two orders. Base never produces such a decision, so only a test-only policy (`DISPATCH_POLICY` override) reaches it.
 - F07/F07b were caught by Builder B's unit tests only; the Tester suite does not cover the §1.4 guard end to end (a policy that holds every order; at `at >= promised_by` with an idle courier the response must dispatch it, at `at < promised_by` it must not be forced).
+
+## Re-plant after R1-7 (guard checks 43e9fe36c2f40f5cdc7d202ba755911378869c2b, product tree at 0553c0d)
+Run: `stage-1/checks/guard/run-guard.sh <planted copy> <port>` (modes bad, hold), baseline first.
+| fault | result |
+|---|---|
+| baseline | bad 2/2, hold 2/2 (2887 illegal dispatches offered) |
+| F13 dispatch guard accepts non-idle courier | **SURVIVED**: bad 2/2, hold 2/2 pass, with 2890 illegal dispatches offered. Same fault + same test-only policy copied into my scratch and exercised with Auditor probes: 11 failures (`courier idle at dispatch`, `conc no dup courier dispatch`: courier c1 named in 49 of 50 dispatches) — the behaviour is reachable, the Tester assertion does not see it |
+| F07b overdue guard off | detected: `R1.guard-hold-1.4` |
+| F07 overdue guard `<` instead of `<=` | survived — no explicit clause broken (§1.4 says "past promised_by"; equality is R1-1's extra margin) → note only, not a blocker |
