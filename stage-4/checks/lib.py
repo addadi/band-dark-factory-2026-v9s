@@ -92,7 +92,8 @@ def monitor(method, path, status, j, rh):
 # --- replay of every response in the order the client saw them (RULING R1-8; stage 2: capacity, routes, on-its-way, report effects).
 # Tracks every courier's held orders and route from the responses alone and asserts §1.1-1.3 (capacity), the route rules and
 # the on-its-way rule on every response. Disabled after an import (state not seen) until the next reset; loose() for racing clients.
-_RP = {"cap": {}, "route": {}, "held": {}, "picked": set(), "disp": set(), "keys": set(), "enabled": False, "tok": {}, "shift": {}, "maxat": 0}
+_RP = {"cap": {}, "route": {}, "held": {}, "picked": set(), "disp": set(), "keys": set(), "enabled": False, "tok": {}, "shift": {}, "maxat": 0,
+       "spicked": set(), "canc": set(), "off": set(), "two": set(), "last": {}, "mustart": {}, "lastret": []}
 _RL = threading.Lock()
 
 class loose:
@@ -104,7 +105,8 @@ class loose:
 
 def _reset_replay(body):
     with _RL:
-        _RP.update(cap={}, route={}, held={}, picked=set(), disp=set(), keys=set(), enabled=False, tok={}, shift={}, maxat=0)
+        _RP.update(cap={}, route={}, held={}, picked=set(), disp=set(), keys=set(), enabled=False, tok={}, shift={}, maxat=0,
+                   spicked=set(), canc=set(), off=set(), two=set(), last={}, mustart={}, lastret=[])
         if isinstance(body, dict) and isinstance(body.get("couriers"), list):
             ok = True
             for c in body["couriers"]:
@@ -125,16 +127,7 @@ def replay(method, path, status, j, req, h):
     if method == "POST" and path == "/_test/import" and status == 204:
         with _RL: _RP["enabled"] = False
         return
-    if status not in (200, 201) or not isinstance(j, dict) or method != "POST" or "dispatches" not in j:
-        return
-    # Stage 4 (first batch): the replay model knows pickup/dropoff only; it switches off when cancellations, offline, undo, second pickups appear
-    rq = req
-    if isinstance(rq, (bytes, str)):
-        try: rq = json.loads(rq)
-        except Exception: rq = None
-    if path.endswith("/cancel") or (isinstance(rq, dict) and rq.get("event") in ("offline", "undo", "second_picked_up")) or \
-       any(isinstance(it, dict) and any(isinstance(x, dict) and x.get("action") == "second_pickup" for x in it.get("stops", [])) for it in (j.get("routes") or [])):
-        with _RL: _RP["enabled"] = False
+    if status not in (200, 201) or not isinstance(j, dict) or method != "POST":
         return
     if isinstance(req, (bytes, str)):
         try: req = json.loads(req)
@@ -144,35 +137,67 @@ def replay(method, path, status, j, req, h):
         if not _RP["enabled"]: return
         if key in _RP["keys"]: return          # a repeat returns the first response again (§10)
         _RP["keys"].add(key)
+        if "dispatches" not in j: return
         def v(m): VIOL.append("replay %s %s: %s" % (method, path, m))
         R, H, cap = _RP["route"], _RP["held"], _RP["cap"]
-        own = None
+        own = None; ev = None; oid_rep = None
         rat = req.get("at") if isinstance(req, dict) and isinstance(req.get("at"), int) else None
         if rat is not None and rat > _RP["maxat"]: _RP["maxat"] = rat
         dat = _RP["maxat"]           # dispatches are made at the highest accepted at (R3-4: also in the response to a late report)
+        _RP["lastret"] = []
+        if path == "/orders" and isinstance(j.get("order"), dict) and j["order"].get("second_restaurant_id"):
+            _RP["two"].add(j["order"].get("order_id"))
+        if path.startswith("/orders/") and path.endswith("/cancel"):
+            co = path.split("/")[2]
+            if co in _RP["disp"]: v("§Cancellations a cancel was accepted for order %s, which is dispatched" % co)
+            _RP["canc"].add(co)
         if path.startswith("/couriers/") and path.endswith("/reports") and isinstance(req, dict):
-            own = path.split("/")[2]
-            if own in R:
-                st = {"order_id": req.get("order_id"), "action": "pickup" if req.get("event") == "picked_up" else "dropoff"}
+            own = path.split("/")[2]; ev = req.get("event"); oid_rep = req.get("order_id")
+            if own in R and ev in ("picked_up", "second_picked_up", "delivered"):
+                st = {"order_id": oid_rep, "action": {"picked_up": "pickup", "second_picked_up": "second_pickup", "delivered": "dropoff"}[ev]}
                 if not R[own] or R[own][0] != st:
                     v("report accepted but %s is not the first stop of courier %s (route %s)" % (st, own, R[own]))
                 else:
-                    R[own].pop(0)
-                    if st["action"] == "pickup": _RP["picked"].add(st["order_id"])
-                    else:
-                        if st["order_id"] in H[own]: H[own].remove(st["order_id"])
+                    _RP["last"][own] = {"ev": ev, "oid": oid_rep, "H": list(H[own]), "stop": st, "since": []}
+                    R[own].pop(0); _RP["mustart"][own] = None
+                    if ev == "picked_up": _RP["picked"].add(oid_rep)
+                    elif ev == "second_picked_up": _RP["spicked"].add(oid_rep)
+                    elif oid_rep in H[own]: H[own].remove(oid_rep)
+            elif own in R and ev == "offline":
+                if own in _RP["off"]: v("a second offline report of %s was accepted" % own)
+                _RP["off"].add(own); _RP["last"][own] = {"ev": "offline"}; _RP["mustart"][own] = None
+                for o in list(H[own]):
+                    if o not in _RP["picked"] and o not in _RP["spicked"]:
+                        H[own].remove(o); R[own] = [x for x in R[own] if x["order_id"] != o]; _RP["disp"].discard(o); _RP["lastret"].append(o)
+            elif own in R and ev == "undo":
+                L = _RP["last"].get(own)
+                if not L or L["ev"] not in ("picked_up", "second_picked_up", "delivered") or L["oid"] != oid_rep:
+                    v("undo accepted for %s but its last accepted report is %s" % (own, L))
+                else:
+                    ret = [o for o in L["since"] if o in H[own]]
+                    for o in ret: _RP["disp"].discard(o)
+                    _RP["lastret"] = ret
+                    if L["ev"] == "picked_up": _RP["picked"].discard(oid_rep)
+                    if L["ev"] == "second_picked_up": _RP["spicked"].discard(oid_rep)
+                    H[own] = [x for x in L["H"] if x not in ret]
+                    R[own] = [L["stop"]] + [x for x in R[own] if x["order_id"] not in ret]
+                    _RP["mustart"][own] = L["stop"]; _RP["last"][own] = {"ev": "undo"}
         old_first = {c: r[0] for c, r in R.items() if r and c != own}
         names = set()
         for d in j["dispatches"]:
             c, o = d.get("courier_id"), d.get("order_id")
-            if o in _RP["disp"] or o in names: v("§1.1 order dispatched twice: %s" % d)
+            if o in _RP["disp"] or o in names: v("§1.1 order dispatched twice (or not placed): %s" % d)
+            if o in _RP["canc"]: v("§Cancellations a cancelled order is dispatched: %s" % d)
             names.add(o)
             if c not in cap: v("dispatch names unknown courier %s" % c); continue
+            if c in _RP["off"]: v("§Offline dispatch names offline courier %s: %s" % (c, d))
             sh = _RP["shift"].get(c)
             if sh and not (sh[0] <= dat < sh[1]): v("§Shifts dispatch names courier %s at %d, outside its shift %s-%s: %s" % (c, dat, sh[0], sh[1], d))
             if len(H[c]) >= cap[c]: v("§1.2/§1.3 dispatch names courier %s already holding %d of capacity %d: %s" % (c, len(H[c]), cap[c], d))
             _RP["disp"].add(o); H[c].append(o)
-            R[c] = R[c] + [{"order_id": o, "action": "pickup"}, {"order_id": o, "action": "dropoff"}]
+            L = _RP["last"].get(c)
+            if L and L["ev"] in ("picked_up", "second_picked_up", "delivered"): L["since"].append(o)
+            R[c] = R[c] + [{"order_id": o, "action": "pickup"}] + ([{"order_id": o, "action": "second_pickup"}] if o in _RP["two"] else []) + [{"order_id": o, "action": "dropoff"}]
         seen = set()
         routes = j.get("routes")
         if not isinstance(routes, list): v("response carries no routes array"); routes = []
@@ -182,23 +207,28 @@ def replay(method, path, status, j, req, h):
             if c not in cap or not isinstance(stops, list): v("bad route item %s" % (it,)); continue
             if c in seen: v("route for courier %s twice in one response" % c)
             seen.add(c)
-            need_ = sorted([(o, "pickup") for o in H[c] if o not in _RP["picked"]] + [(o, "dropoff") for o in H[c]])
+            need_ = sorted([(o, "pickup") for o in H[c] if o not in _RP["picked"]] + [(o, "second_pickup") for o in H[c] if o in _RP["two"] and o not in _RP["spicked"]] + [(o, "dropoff") for o in H[c]])
             got = [(x.get("order_id"), x.get("action")) for x in stops if isinstance(x, dict)]
             if sorted(got) != need_: v("route for %s is not exactly the stops its held orders need: got %s need %s" % (c, got, need_))
             else:
                 pos = {x: i for i, x in enumerate(got)}
                 for o in H[c]:
-                    if (o, "pickup") in pos and pos[(o, "pickup")] > pos[(o, "dropoff")]: v("route for %s: dropoff of %s before its pickup" % (c, o))
+                    for a in ("pickup", "second_pickup"):
+                        if (o, a) in pos and pos[(o, a)] > pos[(o, "dropoff")]: v("route for %s: dropoff of %s before its %s" % (c, o, a))
             if c in old_first and (not got or got[0] != (old_first[c]["order_id"], old_first[c]["action"])):
                 v("courier %s is on its way to %s but the response routes it first to %s" % (c, old_first[c], got[:1]))
+            ms = _RP["mustart"].get(c)
+            if ms and (not got or got[0] != (ms["order_id"], ms["action"])):
+                v("§Undo courier %s must start with the stop taken back %s but the response routes it first to %s" % (c, ms, got[:1]))
             R[c] = [{"order_id": o, "action": a} for o, a in got]
         if "courier" in j and isinstance(j["courier"], dict) and own in R:
             cr = j["courier"]
-            if cr.get("route") != R[own] or cr.get("order_ids") != H[own] or cr.get("capacity") != cap[own]:
-                v("courier shown after the report differs from the replayed model: %s vs route %s held %s" % (cr, R[own], H[own]))
+            if cr.get("route") != R[own] or cr.get("order_ids") != H[own] or cr.get("capacity") != cap[own] or cr.get("offline") != (own in _RP["off"]):
+                v("courier shown after the report differs from the replayed model: %s vs route %s held %s offline %s" % (cr, R[own], H[own], own in _RP["off"]))
 
 def replay_model():
-    with _RL: return {"route": {c: list(r) for c, r in _RP["route"].items()}, "held": {c: list(x) for c, x in _RP["held"].items()}, "cap": dict(_RP["cap"]), "enabled": _RP["enabled"]}
+    with _RL: return {"route": {c: list(r) for c, r in _RP["route"].items()}, "held": {c: list(x) for c, x in _RP["held"].items()}, "cap": dict(_RP["cap"]), "enabled": _RP["enabled"],
+                    "off": set(_RP["off"]), "canc": set(_RP["canc"]), "mustart": dict(_RP["mustart"]), "lastret": list(_RP["lastret"]), "two": set(_RP["two"])}
 
 def money(price, rx, ry, dx, dy):
     r = price * 70 // 100
