@@ -73,3 +73,6 @@ Every response ≤ 500 ms in the container at 200 couriers / 5,000 orders (stage
 | O1 | Stage-4 starting policy (≤ 250 ms) + selector | Optimizer (review: Builder A) | app/policy/ | B1 doc shape | 20 |
 | O-ship | One candidate by T+40, same-revision container pairs | Optimizer (review: Builder A, check: Tester) | app/policy/ | O1 | due T+55 |
 | T | all stage-4 sections + stages 1–3 regression; compat from accepted stage-1/2/3 services; guard modes per rule | Tester | checks/, REQMAP, GAPS | — | first batch T+10 |
+
+## Steer 18:13 (T+26)
+Builder B: no commit since 17:52 (bbb0b51) and the first runnable build (T+25) is due; domain.py/money.py/validate.py sit uncommitted while the 196-check suite fails on v3 shapes at 7b9a6b0. Builder B commits what passes now as B1 READY (cancellations, two-restaurant orders, v4 shapes), whatever B2/B3 parts are already done may ride along behind feature-complete tests, the rest follows as B2/B3. Working rule 4 (binding): no seat holds more than 15 minutes of work uncommitted.
