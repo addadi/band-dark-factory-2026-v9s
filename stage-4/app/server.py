@@ -19,6 +19,7 @@ REASONS = {200: "OK", 201: "Created", 204: "No Content", 401: "Unauthorized",
 # route name -> (methods, roles allowed)
 ROUTES = {
     "orders_create": ("POST", {"customer"}),
+    "order_cancel": ("POST", {"customer"}),
     "orders_list": ("GET", {"ops"}),
     "order_get": ("GET", {"customer", "ops"}),
     "courier_get": ("GET", {"courier", "ops"}),
@@ -67,6 +68,8 @@ def match(path):
         return ("api", "orders", {})
     if len(seg) == 2 and seg[0] == "orders" and seg[1]:
         return ("api", "order_get", {"order_id": unquote(seg[1])})
+    if len(seg) == 3 and seg[0] == "orders" and seg[2] == "cancel" and seg[1]:
+        return ("api", "order_cancel", {"order_id": unquote(seg[1])})
     if len(seg) == 2 and seg[0] == "couriers" and seg[1]:
         return ("api", "courier_get", {"courier_id": unquote(seg[1])})
     if len(seg) == 3 and seg[0] == "couriers" and seg[2] == "reports" and seg[1]:
@@ -215,7 +218,7 @@ class Service:
         if "courier_id" in params and kind == "courier" and params["courier_id"] != cid:
             raise ApiError(403, "forbidden", "another courier's record")
         # 3. ids in the path
-        if name == "order_get":
+        if name in ("order_get", "order_cancel"):
             oid = params["order_id"]
             if not st.has_order(oid) or (kind == "customer" and st.order_owner(oid) != cid):
                 raise ApiError(404, "not_found", "no such order")
@@ -227,7 +230,7 @@ class Service:
             status, body = st.get_order(params["order_id"])
             if t is None:
                 return status, body
-            past = history.order_as_of(body, t)
+            past = history.order_as_of(body, t, st.orders[params["order_id"]].get("dispatch_log"))
             if past is None:
                 raise ApiError(404, "not_found", "no such order at that time")
             return 200, past
@@ -248,6 +251,8 @@ class Service:
             norm = validate.order(body, st.restaurants)
         elif name == "courier_report":
             norm = validate.report(body)
+        elif name == "order_cancel":
+            norm = validate.cancel(body)
         else:
             norm = validate.tick(body)
         key = validate.idempotency_key(headers.get("Idempotency-Key"))
@@ -265,6 +270,8 @@ class Service:
                 status, resp, delta = st.place_order(cid, norm)
             elif name == "courier_report":
                 status, resp, delta = st.report(params["courier_id"], norm)
+            elif name == "order_cancel":
+                status, resp, delta = st.cancel_order(params["order_id"], norm)
             else:
                 status, resp, delta = st.tick(norm)
         except ApiError as e:

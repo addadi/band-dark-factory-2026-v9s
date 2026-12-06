@@ -60,6 +60,28 @@ class Eta(unittest.TestCase):
                   max_at=1000)
         self.assertEqual(eta.etas(s), {"o1": 1020})  # pickup made at 1000 (floor), then 20 s
 
+    def test_two_restaurant_order_waits_at_both_pickups(self):
+        o = order("o1", rest="r1", ready=100, drop=(10, 5))
+        o["second_restaurant_id"], o["second_ready_at"] = "r2", 900
+        # leave (0,0) at 0: r1 at 0 blocks -> wait for 100; r2 is 10 blocks = 200 -> 300, wait for 900; dropoff 5 blocks = 100 -> 1000
+        s = state({"c1": courier((0, 0), [("o1", "pickup"), ("o1", "second_pickup"), ("o1", "dropoff")], 0)}, {"o1": o})
+        self.assertEqual(eta.etas(s), {"o1": 1000})
+        # the other order of pickups: r2 first (200 -> wait 900), r1 10 blocks = 200 -> 1100, drop (10,5) from r1 = 15 blocks = 300 -> 1400
+        s = state({"c1": courier((0, 0), [("o1", "second_pickup"), ("o1", "pickup"), ("o1", "dropoff")], 0)}, {"o1": o})
+        self.assertEqual(eta.etas(s), {"o1": 1400})
+
+    def test_second_pickup_already_made_is_not_in_the_route(self):
+        o = order("o1", rest="r1", ready=100, drop=(0, 3))
+        o["second_restaurant_id"], o["second_ready_at"] = "r2", 0
+        s = state({"c1": courier((10, 0), [("o1", "pickup"), ("o1", "dropoff")], 50)}, {"o1": o})
+        # at r2 (10,0) at 50: r1 is 10 blocks = 200 -> 250; drop 3 blocks = 60 -> 310
+        self.assertEqual(eta.etas(s), {"o1": 310})
+
+    def test_after_an_undo_the_walk_starts_at_the_undo_time_from_the_old_place(self):
+        # the state already holds location = pre-report place and leave_at = the undo's at
+        s = state({"c1": courier((0, 0), [("o1", "dropoff")], 700)}, {"o1": order("o1", drop=(0, 10))}, max_at=700)
+        self.assertEqual(eta.etas(s), {"o1": 900})
+
     def test_empty_route_and_selection(self):
         s = state({"c1": courier((0, 0), [], None), "c2": courier((0, 0), [("o1", "dropoff")], 0, "c2")},
                   {"o1": order("o1", drop=(0, 2))})

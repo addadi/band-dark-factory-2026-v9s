@@ -62,6 +62,120 @@ class EtaInThePast(unittest.TestCase):
         self.assertEqual(o["eta"], 999)
 
 
+def placed(**kw):
+    kw.setdefault("courier_id", None)
+    kw.setdefault("dispatched_at", None)
+    kw.setdefault("picked_up_at", None)
+    kw.setdefault("delivered_at", None)
+    kw.setdefault("status", "placed")
+    return order(**kw)
+
+
+class Stage4Order(unittest.TestCase):
+    """cancelled_at, second pickup, dispatch_log ([courier, from_at, to_at|None]) at every boundary."""
+
+    def test_cancelled_cells(self):
+        o = placed(cancelled_at=500, status="cancelled")
+        cells = {99: None, 100: ("placed", None), 499: ("placed", None), 500: ("cancelled", 500), 5000: ("cancelled", 500)}
+        for t, want in cells.items():
+            got = history.order_as_of(o, t, [])
+            if want is None:
+                self.assertIsNone(got, t)
+            else:
+                self.assertEqual((got["status"], got["cancelled_at"]), (want[0], want[1]), t)
+                self.assertIsNone(got["courier_id"])
+                self.assertIsNone(got["dispatched_at"])
+
+    def test_cancelled_after_an_earlier_dispatch_that_went_back(self):
+        # dispatched 150 to c1, c1 went offline at 400, cancelled 450
+        o = placed(cancelled_at=450, status="cancelled")
+        log = [["c1", 150, 400]]
+        for t, status, cid, dat, can in [(149, "placed", None, None, None), (150, "dispatched", "c1", 150, None),
+                                         (399, "dispatched", "c1", 150, None), (400, "placed", None, None, None),
+                                         (449, "placed", None, None, None), (450, "cancelled", None, None, 450)]:
+            got = history.order_as_of(o, t, log)
+            self.assertEqual((got["status"], got["courier_id"], got["dispatched_at"], got["cancelled_at"]),
+                             (status, cid, dat, can), t)
+
+    def test_second_pickup_status(self):
+        o = order(second_restaurant_id="r2", second_ready_at=250, picked_up_at=300, second_picked_up_at=400,
+                  delivered_at=None, status="picked_up")
+        log = [["c1", 150, None]]
+        for t, status, pk, sk in [(299, "dispatched", None, None), (300, "dispatched", 300, None),
+                                  (399, "dispatched", 300, None), (400, "picked_up", 300, 400),
+                                  (9999, "picked_up", 300, 400)]:
+            got = history.order_as_of(o, t, log)
+            self.assertEqual((got["status"], got["picked_up_at"], got["second_picked_up_at"]), (status, pk, sk), t)
+        # only the second pickup made so far
+        o2 = order(second_restaurant_id="r2", second_ready_at=250, picked_up_at=500, second_picked_up_at=300,
+                   delivered_at=None, status="picked_up")
+        got = history.order_as_of(o2, 400, log)
+        self.assertEqual((got["status"], got["picked_up_at"], got["second_picked_up_at"]), ("dispatched", None, 300))
+
+    def test_redispatch_after_return(self):
+        # c1 held it 150..400 (offline), c2 got it at 420; delivered 800
+        o = order(courier_id="c2", dispatched_at=420, picked_up_at=500, delivered_at=800)
+        log = [["c1", 150, 400], ["c2", 420, None]]
+        for t, status, cid, dat in [(149, "placed", None, None), (150, "dispatched", "c1", 150), (399, "dispatched", "c1", 150),
+                                    (400, "placed", None, None), (419, "placed", None, None), (420, "dispatched", "c2", 420),
+                                    (500, "picked_up", "c2", 420), (800, "delivered", "c2", 420)]:
+            got = history.order_as_of(o, t, log)
+            self.assertEqual((got["status"], got["courier_id"], got["dispatched_at"]), (status, cid, dat), t)
+
+    def test_undone_stop_never_made(self):
+        # the report taking the pickup was undone: the record has picked_up_at null; an order dispatched since went back
+        o = order(courier_id="c1", dispatched_at=150, picked_up_at=None, delivered_at=None, status="dispatched")
+        log = [["c1", 150, None]]
+        got = history.order_as_of(o, 9999, log)
+        self.assertEqual((got["status"], got["picked_up_at"]), ("dispatched", None))
+        back = placed()
+        got = history.order_as_of(back, 330, [["c1", 310, 320]])  # dispatched 310, taken back by an undo at 320
+        self.assertEqual((got["status"], got["courier_id"]), ("placed", None))
+        got = history.order_as_of(back, 319, [["c1", 310, 320]])
+        self.assertEqual((got["status"], got["courier_id"], got["dispatched_at"]), ("dispatched", "c1", 310))
+
+    def test_default_log_from_the_order_itself(self):
+        got = history.order_as_of(order(), 200)
+        self.assertEqual((got["status"], got["courier_id"]), ("dispatched", "c1"))
+
+    def test_input_not_mutated(self):
+        o = placed(cancelled_at=500, status="cancelled")
+        before = dict(o)
+        history.order_as_of(o, 100, [])
+        self.assertEqual(o, before)
+
+
+class Stage4Summary(unittest.TestCase):
+    def test_cancelled_counts_and_values(self):
+        ents = [
+            order(order_id="a", placed_at=0, promised_by=1000, delivered_at=900),
+            placed(order_id="b", placed_at=10, promised_by=1000, cancelled_at=500, status="cancelled"),
+            placed(order_id="c", placed_at=20, promised_by=1000, cancelled_at=3500, status="cancelled"),
+            placed(order_id="d", placed_at=30, promised_by=1000),
+        ]
+        s = FakeState(ents)
+        S = history.summary_as_of
+        r = S(s, 499)
+        self.assertEqual((r["accepted"], r["cancelled"], r["delivered"], r["value"]), (4, 0, 0, 0))
+        r = S(s, 500)
+        self.assertEqual((r["accepted"], r["cancelled"]), (4, 1))
+        # t=2801: d past promised+1800 -> penalised; c (cancelled only later) is valued as it stood: penalised; b is 0
+        r = S(s, 2801)
+        self.assertEqual(r["cancelled"], 1)
+        self.assertEqual(r["value"], 8400 + 2 * -(8400 // 2))
+        # t=3500: c cancelled -> its penalty is gone (value 0 even if counted lost before)
+        r = S(s, 3500)
+        self.assertEqual((r["cancelled"], r["value"]), (2, 8400 + -(8400 // 2)))
+
+    def test_totals_sum_both_restaurants(self):
+        o = order(order_id="x", second_restaurant_id="r2")
+        s = FakeState([o])
+        s.led[0].update({"restaurant": 2940, "second_restaurant": 2940, "courier": 600, "platform": 1920,
+                         "second_restaurant_id": "r2"})
+        r = history.summary_as_of(s, 5000)
+        self.assertEqual((r["restaurant_total"], r["courier_total"], r["platform_total"]), (5880, 600, 1920))
+
+
 class ParseAsOf(unittest.TestCase):
     def test_table(self):
         ok = {"0": 0, "5": 5, "100": 100, "007": 7}

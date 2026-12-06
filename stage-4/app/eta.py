@@ -1,4 +1,4 @@
-"""Delivery estimates (stage 3): when each held order will be delivered if every courier makes the
+"""Delivery estimates (stage 3, two pickups in stage 4): when each held order will be delivered if every courier makes the
 stops of its route in turn. Pure: reads the state, writes nothing."""
 from . import traffic
 
@@ -9,13 +9,16 @@ def courier_etas(state, c, table, floor):
     out = {}
     for stop in c["route"]:
         o = state.orders[stop["order_id"]]
-        if stop["action"] == "pickup":
-            dest = state.restaurants[o["restaurant_id"]]
+        action = stop["action"]
+        if action == "pickup":
+            dest, ready = state.restaurants[o["restaurant_id"]], o["ready_at"]
+        elif action == "second_pickup":
+            dest, ready = state.restaurants[o["second_restaurant_id"]], o["second_ready_at"]
         else:
-            dest = o["dropoff"]
+            dest, ready = o["dropoff"], None
         t += traffic.travel(loc, dest, t, table)
-        if stop["action"] == "pickup" and t < o["ready_at"]:
-            t = o["ready_at"]
+        if ready is not None and t < ready:
+            t = ready  # waits at either pickup for that restaurant's ready time
         if t < floor:
             t = floor  # not reported yet: made no earlier than the highest accepted `at`
         loc = dest
