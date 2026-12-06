@@ -48,15 +48,19 @@ def build_day_s1(url):
         keys.append((method, path, body, token, key, r[0], r[1]))
         return r
     with using(url):
-        need(call("POST", "/_test/reset", reset_body1(ncouriers=5))[0] == 204, "s1 reset")
+        rb = reset_body1(ncouriers=5)
+        pts = [(10, 12), (390, 10), (10, 390), (200, 200), (390, 390)]
+        rb["restaurants"] = [{"restaurant_id": "r%d" % (i + 1), "location": {"x": p[0], "y": p[1]}, "prep_seconds": 120 + 60 * i} for i, p in enumerate(pts)]
+        for i, c in enumerate(rb["couriers"]): c["location"] = {"x": pts[i][0], "y": pts[i][1]}
+        need(call("POST", "/_test/reset", rb)[0] == 204, "s1 reset")
         placed = []
-        for i, (rid, drop) in enumerate([("r1", (11, 12)), ("r2", (201, 200)), ("r3", (1, 1)), ("r1", (13, 14)), ("r2", (205, 200))]):
+        for i, (rid, drop) in enumerate([("r1", (11, 12)), ("r2", (391, 10)), ("r3", (11, 391)), ("r4", (201, 200)), ("r5", (391, 391))]):
             r = S("POST", "/orders", {"restaurant_id": rid, "dropoff": {"x": drop[0], "y": drop[1]}, "price": 3000 + 111 * i, "at": 100 + i}, utok(1 + i % 2), "c1-o%d" % i)
             need(r[0] == 201, "s1 order %s" % (r[1],)); placed.append(r[1]["order"])
         r = S("POST", "/ticks", {"at": 200}, OPS, "c1-t0"); need(r[0] == 200, r[1])
         orders = {o["order_id"]: call("GET", "/orders/" + o["order_id"], token=OPS)[1] for o in placed}
         disp = {o: v["courier_id"] for o, v in orders.items() if v["courier_id"]}
-        need(len(disp) >= 4, "stage-1 starting policy should have dispatched most orders on a quiet day: %s" % disp)
+        need(len(disp) == 5, "stage-1 starting policy should have dispatched every order (5 couriers at 5 restaurants): %s" % disp)
         done = None
         # deliver the first dispatched order completely; pick up the second (to_dropoff); leave the rest to_pickup
         ids = sorted(disp, key=lambda o: orders[o]["placed_at"])
