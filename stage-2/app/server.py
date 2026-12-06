@@ -7,7 +7,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs, unquote
 
-from . import domain, store, validate
+from . import domain, history, store, validate
 from .domain import ApiError
 
 MAX_BODY = 512 * 1024 * 1024
@@ -223,7 +223,14 @@ class Service:
             raise ApiError(404, "not_found", "no such courier")
         # reads
         if name == "order_get":
-            return st.get_order(params["order_id"])
+            t = history.parse_as_of(query, st.max_at)
+            status, body = st.get_order(params["order_id"])
+            if t is None:
+                return status, body
+            past = history.order_as_of(body, t)
+            if past is None:
+                raise ApiError(404, "not_found", "no such order at that time")
+            return 200, past
         if name == "courier_get":
             return st.get_courier(params["courier_id"])
         if name == "orders_list":
@@ -233,7 +240,8 @@ class Service:
         if name == "couriers_list":
             return st.list_couriers()
         if name == "summary":
-            return st.summary()
+            t = history.parse_as_of(query, st.max_at)
+            return st.summary() if t is None else (200, history.summary_as_of(st, t))
         # 4. body
         body = parse_json(raw)
         if name == "orders_create":
