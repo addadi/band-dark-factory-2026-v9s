@@ -74,3 +74,44 @@ def _():
     need_mode("hold")
     Sim2(51, [1, 2, 3, 1], norders=45, day=2200).run()
     Sim2(52, [1], norders=14, day=2000).run()
+
+# ---- stage 4 (one mode per rule; see guard/GUARD-MODES.md)
+from t_sim4 import run_sim4, used
+
+@check("S4guard.notplaced-never-dispatched", "Cancellations/Offline (stage 4): with a policy that offers orders that are no longer placed (cancelled, already dispatched) to couriers with room, on shift and online, no response dispatches them (replay: placed-only dispatch, cancelled never dispatched) and the days stay consistent")
+def _():
+    need_mode("notplaced")
+    s = run_sim4(101, [2, 3, 1, 2], norders=90, day=2400, pcancel=0.5, poff=0.05, pundo=0.1, ptwo=0.2)
+    used(s, ncancel=8)
+    s = run_sim4(102, [1, 2], norders=60, day=2200, pcancel=0.6, poff=0.0, pundo=0.15, ptwo=0.2, late=0.3)
+    used(s, ncancel=5)
+
+@check("S4guard.offline-never-dispatched", "Couriers going offline (stage 4): with a policy that dispatches to offline couriers first (on shift, with room), no response dispatches to an offline courier (replay) and invariant 4 does not count one")
+def _():
+    need_mode("offline")
+    s = run_sim4(103, [2, 3, 2, 2, 1, 3], norders=100, day=2400, pcancel=0.1, poff=0.3, pundo=0.0, ptwo=0.2)
+    used(s, noff=2)
+    s = run_sim4(104, [3, 3, 2, 1], norders=80, day=2400, pcancel=0.1, poff=0.25, pundo=0.1, ptwo=0.2, shifts=[(0, 1800), None, (600, 10 ** 6), None])
+    used(s, noff=1)
+
+@check("S4guard.mustart-after-undo", "Undo (stage 4): with a policy that answers an undo with a legal route whose first stop is not the stop taken back, no response routes the courier first to anything else (replay: must_start)")
+def _():
+    need_mode("mustart")
+    s = run_sim4(105, [3, 2, 4], norders=100, day=2400, pcancel=0.0, poff=0.0, pundo=0.5, ptwo=0.4)
+    used(s, nundo=10)
+    s = run_sim4(106, [4, 4], norders=80, day=2300, pcancel=0.0, poff=0.0, pundo=0.5, ptwo=0.3, late=0.2, traffic=TR1)
+    used(s, nundo=8)
+
+@check("S4guard.dropbefore-two-restaurant", "Two-restaurant orders (stage 4): with a policy that offers routes placing the dropoff between the two pickups, no response contains one (replay: dropoff after both pickups)")
+def _():
+    need_mode("dropbefore")
+    s = run_sim4(107, [4, 3, 2], norders=90, day=2400, pcancel=0.0, poff=0.0, pundo=0.1, ptwo=0.8)
+    used(s, ntwo=30)
+    s = run_sim4(108, [4, 4], norders=70, day=2300, pcancel=0.1, poff=0.0, pundo=0.0, ptwo=0.9, sched=0.3)
+    used(s, ntwo=30)
+
+@check("S4guard.hold-overdue-guard", "§1.4 (stage 4): with a policy that holds everything, the overdue guard alone dispatches, to idle couriers ON SHIFT and NOT OFFLINE, never a cancelled order (cancelled orders and offline couriers do not count for invariant 4)")
+def _():
+    need_mode("hold")
+    s = run_sim4(109, [1, 2, 3, 1, 2], norders=60, day=2400, pcancel=0.3, poff=0.2, pundo=0.1, ptwo=0.2, shifts=[(0, 1000), None, (800, 2500), (1500, 10 ** 6), None])
+    used(s, ncancel=3)
