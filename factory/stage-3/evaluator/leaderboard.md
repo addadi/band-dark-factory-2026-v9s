@@ -1,0 +1,10 @@
+# Stage 3 leaderboard — revision 64bd5a6 (main), candidate POLICY=optd
+
+Score per day = max(0, (cand − base) / (sum of day's prices − base)); broken day = 0 (ruling R1-6).
+Policy files at fbb7cad6 and 64bd5a6 are identical; 64bd5a6 accepts the stage-3 reset body (`traffic`), fbb7cad6 does not (422).
+
+| set | size | seed | base value | optd value | score | broken base/optd | slowest base/optd (ms) |
+|---|---|---|---|---|---|---|---|
+| held | 5000:200:300 | 11 | 24199851 | 27750564 | 0.1831 | no/no | 136.0 / 119.5 |
+
+Not yet run: (5000,80,150) 11, (3000,120,120) 11, (1000,150,100) 11, (200,10,20) 11, seeds 12, 13, sealed 21, 22.
