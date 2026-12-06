@@ -48,8 +48,16 @@ Where base loses value (typical seed 1, 4.27 M lost): 419 refusals ≈ 3.6 M (or
 |---|---|---|---|
 | opta thresh 0 / 0.5 / 0.9 / 1.0 | §12 insertion, other acceptance threshold | −0.76 / −0.20 / −0.01 / −0.16 (unclipped) | — |
 | opta steal+hold | insertion + idle couriers take queued orders + late dispatch | 0.0012 (max 168 ms) | — |
-| **optb MU=2 B0=1800** | opportunity cost of courier time when fleet backlog > 1800 s | **0.0999** | **0.1109** (min 0) |
+| optb MU=2 B0=1800 (47128e57) | opportunity cost of courier time when fleet backlog > 1800 s | 0.0999 | 0.1109 (min 0); sealed 0.1083 |
+| optb MU=1 B0=1800 | same, lower charge | 0.1513 | — |
+| optb MU=0.5 B0=1800 | same | 0.1242 | — |
+| optb MU=4 B0=1800 | same | 0.0133 | — |
+| optb MU=1 B0=1200 | same | 0.1465 | — |
+| optb MU=1.5 B0=1500 | same | 0.1615 | — |
+| optb MU=1.2, ramp 1000–2000 s | charge rises linearly with backlog | 0.1734 | 0.1814 (min 0.073) |
+| **optb MU=1 B0=1500 (shipped default)** | step charge 1 agorot/s when backlog > 1500 s | **0.1912** | **0.2231 (min 0.116)** |
 | optb MU=2 B0=900 | same, triggers earlier | 0.0352 | — |
 | optb MU=2 B0=3000 | same, never triggers | 0.0000 | — |
 
-optb held per size: small 0.054, typical 0.087, tight 0.161, largest 0.143; slowest decision 10.3 ms.
+Shipped optb (MU=1, B0=1500) held per size: small 0.135, typical 0.275, tight 0.174, largest 0.309; slowest
+decision 6.0 ms in-process; zero broken days, zero overruns. Rows: factory/stage-1/optimizer/held-optb-mu1-b1500.txt.

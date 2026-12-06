@@ -68,7 +68,7 @@ class OptB(unittest.TestCase):
         from app.policy import optb
         busy = {"c1": courier("to_dropoff", at=5000, oid="ox")}
         view = {"at": 0, "restaurants": R, "couriers": busy, "pending": {}, "queues": {}}
-        o = order("o1", price=1000)
+        o = order("o1", price=1000, dx=30)
         o["promised_by"] = 9000
         d = optb.decide(view, {"kind": "order", "at": 0, "order": o}, None)
         self.assertFalse(d["accept"])

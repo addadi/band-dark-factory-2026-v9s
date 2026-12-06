@@ -1,17 +1,18 @@
 """Candidate B (opportunity-cost family).
 
 Courier time is the scarce resource at peaks and an order's price does not depend on its
-length, so an insertion is charged MU agorot per second it adds to the courier's queue
-whenever the fleet is congested (mean queue backlog > B0 seconds). The insertion with the
+length, so an insertion is charged MU (1) agorot per second it adds to the courier's queue
+whenever the fleet is congested (mean queue backlog > B0 = 1500 seconds). The insertion with the
 largest gain - charge is chosen and accepted iff that net gain >= 3/4 of the price
 (the §12 rule when the fleet is not congested)."""
 import os
 
 from . import base
 
-MU = float(os.environ.get("OPTB_MU", "2"))
-B0 = float(os.environ.get("OPTB_B0", "1800"))
+MU = float(os.environ.get("OPTB_MU", "1"))
+B0 = float(os.environ.get("OPTB_B0", "1500"))
 THRESH = float(os.environ.get("OPTB_THRESH", "0.75"))
+RAMP = float(os.environ.get("OPTB_RAMP", "0"))  # >0: charge rises linearly from B0 - RAMP to B0 + RAMP
 travel = base.travel
 order_value = base.order_value
 
@@ -49,7 +50,11 @@ def decide(view, event, deadline=None):
             r = evaluate(c["free_at"], c["free_location"], q, orders, R)
             cur[cid] = r if r is not None else (0, c["free_at"])
             backlog += max(0, cur[cid][1] - at)
-        mu = MU if backlog / max(1, len(cur)) > B0 else 0.0
+        b = backlog / max(1, len(cur))
+        if RAMP > 0:
+            mu = MU * min(1.0, max(0.0, (b - B0 + RAMP) / (2 * RAMP)))
+        else:
+            mu = MU if b > B0 else 0.0
         best = None
         for cid in sorted(view["couriers"]):
             c = view["couriers"][cid]
