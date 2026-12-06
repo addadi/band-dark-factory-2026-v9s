@@ -110,7 +110,7 @@ class Sim3:
             cour = min(600 + self.pay[oid], o["price"] - rest)
             self.ledger.append({"order_id": oid, "courier_id": c, "restaurant_id": o["rid"], "price": o["price"], "restaurant": rest, "courier": cour, "platform": o["price"] - rest - cour})
         self.sched[c] = None
-        self.after(max(t, at), r, own=c)
+        self.after(at, r, own=c)        # the clock the service keeps rises with the report's at only (a late report sent at sim time t does not raise it)
         cr = r[1]["courier"]
         m = replay_model()
         need(cr["route"] == m["route"][c] and cr["order_ids"] == m["held"][c], "courier shown after report differs from model: %s" % cr)

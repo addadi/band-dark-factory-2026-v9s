@@ -216,7 +216,7 @@ def _():
     need(o["status"] == "dispatched" and isinstance(o["eta"], int), "dispatched order has an integer eta: %s" % o)
     need(get_order(o["order_id"])[1]["eta"] == o["eta"], "GET /orders/{id} eta")
     need(call("GET", "/orders", token=OPS)[1]["orders"][0]["eta"] == o["eta"], "GET /orders eta")
-    need(call("GET", "/orders", token=utok(1))[1]["orders"][0]["eta"] == o["eta"], "customer's GET /orders eta")
+    need(call("GET", "/orders/" + o["order_id"], token=utok(1))[1]["eta"] == o["eta"], "customer's GET /orders/{id} eta")
     need(report(1, "picked_up", o["order_id"], o["ready_at"])[0] == 200, "pickup")
     g = get_order(o["order_id"])[1]
     need(g["status"] == "picked_up" and isinstance(g["eta"], int), "picked_up order has an integer eta: %s" % g)
