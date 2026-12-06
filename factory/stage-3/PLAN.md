@@ -65,3 +65,6 @@ Every response ≤ 500 ms in the container at 200 couriers / 5,000 orders, inclu
 | O1 | Stage-3 starting policy (≤ 250 ms) + selector | Optimizer (review: Builder A) | app/policy/ | B1 traffic.py | 20 |
 | O-ship | One candidate by T+40, same-revision container pairs | Optimizer (review: Builder A, check: Tester) | app/policy/ | O1 | due T+55 |
 | T | all stage-3 sections + stages 1–2 regression; compat from accepted stage-1 and stage-2 services | Tester | checks/, REQMAP, GAPS | — | first batch T+10 |
+
+## Freeze 17:26 (T+31)
+All slices passed (B1–B3, A1–A3, O1 at 2687426, verdict a001aa1). O-ship: optd named (5987d5e), reviewed by Builder A (no blocking findings), run by the Tester's suite (stage-3/app as of 5987d5e selects optd), proven by the Evaluator's same-revision container pair af174b5 (full 5000/200/300 seed 11: base 24,199,851, optd 27,750,564, score 0.1831, 0 broken, slowest 136.0 / 119.5 ms). optd ships under the Optimizer's rule. Commits to stage-3/ from now only answer a FIX; the Evaluator stops batches; the lock goes to the Auditor.
