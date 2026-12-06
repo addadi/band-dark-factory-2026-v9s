@@ -1,15 +1,18 @@
-# Stage 3 supersession list (Tester) — earlier clause replaced by the stage-3 text, and the tests that asserted it
+# Stage 4 supersession list (Tester) — earlier clause replaced by the stage-4 text, and the tests that asserted it
 
-(Stage-2 list: stage-2/checks/SUPERSESSION.md; everything there still stands unless replaced below.)
+(Earlier lists: stage-3/checks/SUPERSESSION.md, stage-2/checks/SUPERSESSION.md; everything there still stands unless replaced below.)
 
-| Earlier clause | Replaced by (stage 3) | Tests updated |
+| Earlier clause | Replaced by (stage 4) | Tests updated |
 |---|---|---|
-| §3 "a request whose `at` is lower than the highest accepted `at` is refused 409 stale_time" (also reports) | Late reports: a report is stale only below the courier's previous accepted report or, for `picked_up`, below the order's `dispatched_at` (checked where §4 puts stale_time); it does not lower the clock | R7.report-stale, R3.stale-time-orders-reports-share-clock, R3.stale-time-before-state (updated); new S3late.* |
-| §7 report effect "`at` is the report time / courier leaves at the report's `at`" | A late report takes effect at its own `at`; dispatches in its response are made at the highest accepted `at`, the courier leaves then (R3-4) | lib.replay (dispatch time = highest accepted at), t_sim3 (leave = clock after the response) |
-| §3 travel_seconds = 20 × blocks | rate(t) × blocks, t = departure; promised_by uses the rate at ready_at | S3traffic.*, S3sim.*; all older checks run with the default table (20 s) unchanged |
-| §6 order object (13 keys) / stage-2 courier record | + `scheduled_for`, `eta`; + courier `shift` | lib.monitor ORDER_KEYS/COURIER_KEYS, R6/R7 shape checks, t_orders ORDER_KEYS |
-| §1.4 invariant 4 (all idle couriers) | counts only couriers on shift | t_sim3 `check_inv4`; stage-2 sims have no shifts, so unchanged |
-| §1.3 dispatch names an idle/free courier | + on shift at the request's `at` | lib.replay shift check; S3shift.* |
-| Stage 2 import: stage-1 exports | stage-1 AND stage-2 exports | t_compat (stage-1, adapted to the new keys), t_compat3 (stage-2, v3 round trip) |
-| Stage 2 console states | + `courier-{id}-shift` | console_check.check_day, t_console (S3con.shift-column) |
-| Stage-2 starting policy | stage-3 starting policy | no black-box assertion beyond acceptance on a quiet day, the §1.4/shift invariants and replay guards |
+| Order object: 17 keys (stage 3) / status one of placed, dispatched, picked_up, delivered | + `cancelled_at`, `second_restaurant_id`, `second_ready_at`, `second_picked_up_at` (null for one-restaurant, uncancelled orders); status also `cancelled` | lib.monitor ORDER_KEYS + status consistency, t_orders ORDER_KEYS, ostrip in t_compat*, all sims |
+| Courier record keys | + `offline` (bool) | lib.monitor COURIER_KEYS, R7.courier-shape, R4.reset-initial-courier, strip in t_compat*, S2cap/S3shift |
+| Ledger entry keys; `restaurant_total` = sum of `restaurant` | + `second_restaurant_id`, `second_restaurant`; `restaurant_total` sums both parts; split: restaurants = floor(70%), second = floor(restaurants/2) | lib.chk_entry, t_money, t_scenario, t_sim2/t_sim3 expected entries |
+| Summary keys | + `cancelled`; `accepted` still counts cancelled; value of a cancelled order is 0 | t_sim2/t_sim3 exp_summary (cancelled 0), R9.summary-*, S2asof.summary*, lstrip/sstrip |
+| Report events picked_up, delivered | + second_picked_up, offline, undo (never late; R4-1 refusal order) | lib.replay, S4offline.*, S4undo.* ; R7 "event must be one of" message not asserted |
+| Route stop actions pickup, dropoff | + second_pickup; courier `to_pickup` when its first stop is either pickup | lib.monitor route/status, lib.replay stop sets |
+| §1 invariant 1 "each order is dispatched at most once" | an order is dispatched to at most one courier at a time; a dispatch names a `placed` order; orders go back to placed (offline, undo) | lib.replay (disp set, cancelled, returned orders) |
+| §1.3 dispatch names an idle/free courier on shift | + not offline; invariant 4 does not count offline couriers or cancelled orders | lib.replay, t_sim4.check_inv4, S4guard.* |
+| Stage-3 Idempotency-Key applies to /orders, /ticks, reports | + POST /orders/{id}/cancel | lib.needs_key |
+| Import: stage-1/2 exports | stage-1, 2 AND 3 exports; stage-4 round trip incl. undo record | t_compat (s1), t_compat3 (s2, v3 round trip), t_compat4 (s3, v4 round trip) |
+| Console: orders-status five options | six (+ cancelled); `second_pickup o4` in the route text; `summary-cancelled` | console_check, t_console (S2con.order-filter-select, S4con.*) |
+| Stage-3 starting policy | stage-4 starting policy | no black-box assertion beyond acceptance on a quiet day, the §1.4/offline/cancel invariants and replay guards |
