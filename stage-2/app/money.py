@@ -7,11 +7,19 @@ def travel(a, b):
     return 20 * (abs(a["x"] - b["x"]) + abs(a["y"] - b["y"]))
 
 
-def split(price, restaurant_loc, dropoff):
-    """§9: (restaurant, courier, platform) agorot; the three sum to price."""
+def blocks(a, b):
+    return abs(a["x"] - b["x"]) + abs(a["y"] - b["y"])
+
+
+def leg_share(nblocks, n):
+    """§ Shared travel: each of the n orders on board gets floor(10 * blocks / n)."""
+    return 10 * nblocks // n
+
+
+def split(price, pay):
+    """§9 (stage 2): (restaurant, courier, platform) agorot; the three sum to price."""
     restaurant = price * 70 // 100
-    blocks = abs(restaurant_loc["x"] - dropoff["x"]) + abs(restaurant_loc["y"] - dropoff["y"])
-    courier = min(600 + 10 * blocks, price - restaurant)
+    courier = min(600 + pay, price - restaurant)
     return restaurant, courier, price - restaurant - courier
 
 

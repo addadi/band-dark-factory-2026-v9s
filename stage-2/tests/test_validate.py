@@ -89,6 +89,21 @@ class Reset(unittest.TestCase):
         validate.reset(g)
 
 
+class Capacity(unittest.TestCase):
+    def test_default_and_bounds(self):
+        g = good_reset()
+        self.assertEqual(validate.reset(g)["couriers"][0]["capacity"], 1)
+        for cap in (1, 2, 3, 4):
+            g["couriers"][0]["capacity"] = cap
+            self.assertEqual(validate.reset(g)["couriers"][0]["capacity"], cap)
+
+    def test_table(self):
+        g = good_reset()
+        for v in (0, 5, -1, 2.0, "2", True, False, None, [2]):
+            self.assertEqual(raises(validate.reset, mutate(g, ["couriers", 0, "capacity"], v)), BAD, repr(v))
+        self.assertEqual(raises(validate.reset, mutate(g, ["couriers", 0, "bogus"], 1)), BAD)
+
+
 def good_order():
     return {"restaurant_id": "r1", "dropoff": {"x": 30, "y": 18}, "price": 8400, "at": 3605}
 

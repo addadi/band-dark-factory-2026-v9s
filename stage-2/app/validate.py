@@ -5,6 +5,7 @@ STATUSES = ("placed", "dispatched", "picked_up", "delivered")
 EVENTS = ("picked_up", "delivered")
 MAX_COORD = 399
 PRICE_MIN, PRICE_MAX = 1000, 100000
+MAX_CAPACITY = 4
 
 
 def fail(message):
@@ -15,12 +16,12 @@ def is_int(v):
     return type(v) is int
 
 
-def obj(v, what, keys):
-    """A dict with exactly `keys`."""
+def obj(v, what, keys, optional=()):
+    """A dict with exactly `keys` (plus any of `optional`)."""
     if not isinstance(v, dict):
         fail(what + " must be an object")
     for k in v:
-        if k not in keys:
+        if k not in keys and k not in optional:
             fail("%s has unknown field %r" % (what, k))
     for k in keys:
         if k not in v:
@@ -48,12 +49,12 @@ def at(v, what="at"):
     return v
 
 
-def items(body, key, fields):
+def items(body, key, fields, optional=()):
     lst = body[key]
     if not isinstance(lst, list):
         fail(key + " must be a list")
     for it in lst:
-        obj(it, key + " item", fields)
+        obj(it, key + " item", fields, optional)
     return lst
 
 
@@ -80,13 +81,16 @@ def reset(body):
         out["restaurants"].append({"restaurant_id": rid, "location": location(r["location"], "location"),
                                    "prep_seconds": r["prep_seconds"]})
     seen = set()
-    for c in items(body, "couriers", ("courier_id", "location", "token")):
+    for c in items(body, "couriers", ("courier_id", "location", "token"), ("capacity",)):
         cid = ident(c["courier_id"], "courier_id")
         if cid in seen:
             fail("duplicate courier_id")
         seen.add(cid)
+        cap = c.get("capacity", 1)
+        if not is_int(cap) or not 1 <= cap <= MAX_CAPACITY:
+            fail("capacity must be an integer from 1 to %d" % MAX_CAPACITY)
         out["couriers"].append({"courier_id": cid, "location": location(c["location"], "location"),
-                                "token": token(c["token"], "token")})
+                                "token": token(c["token"], "token"), "capacity": cap})
     seen = set()
     for c in items(body, "customers", ("customer_id", "token")):
         uid = ident(c["customer_id"], "customer_id")
