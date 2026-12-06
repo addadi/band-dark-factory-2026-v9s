@@ -55,9 +55,17 @@ Where base loses value (typical seed 1, 4.27 M lost): 419 refusals ≈ 3.6 M (or
 | optb MU=1 B0=1200 | same | 0.1465 | — |
 | optb MU=1.5 B0=1500 | same | 0.1615 | — |
 | optb MU=1.2, ramp 1000–2000 s | charge rises linearly with backlog | 0.1734 | 0.1814 (min 0.073) |
-| **optb MU=1 B0=1500 (shipped default)** | step charge 1 agorot/s when backlog > 1500 s | **0.1912** | **0.2231 (min 0.116)** |
+| **optb MU=1 B0=1500 (shipped default, 6aec5cc4)** | step charge 1 agorot/s when backlog > 1500 s | **0.1912** | **0.2231 (min 0.116)**; sealed **0.1937** (n=8, min 0) |
+| optb THRESH 0.65 / 0.85 | acceptance threshold | 0.1614 / 0.1359 | — |
+| optb MU 0.75 / B0 1650 | neighbourhood | 0.1588 / 0.1840 | — |
+| optb place by gain, accept by net | placement rule | 0.1926 (noise vs 0.1912; not kept) | — |
 | optb MU=2 B0=900 | same, triggers earlier | 0.0352 | — |
 | optb MU=2 B0=3000 | same, never triggers | 0.0000 | — |
 
 Shipped optb (MU=1, B0=1500) held per size: small 0.135, typical 0.275, tight 0.174, largest 0.309; slowest
-decision 6.0 ms in-process; zero broken days, zero overruns. Rows: factory/stage-1/optimizer/held-optb-mu1-b1500.txt.
+decision 6.0 ms in-process; zero broken days, zero overruns. Rows: factory/stage-1/optimizer/held-optb-mu1-b1500.txt,
+sealed rows factory/stage-1/optimizer/sealed-optb-mu1-b1500.txt (small 0.032, typical 0.278, tight 0.179, largest 0.285).
+HTTP control at 6aec5cc4: small seed 11 value 1312977 = lab.
+
+Host HTTP at full volume (outside the lock, load 17/22): days fail on 'no response within 1 s' for optb AND base;
+instrumented (os.fsync, decide, _view, mutations): only fsync is slow (max 0.539 s); decide never > 50 ms.
