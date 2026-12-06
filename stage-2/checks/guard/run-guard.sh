@@ -7,13 +7,15 @@ S=/var/tmp/sx-tester/guard2-$P; rm -rf $S; mkdir -p $S/data; cp -r $W/stage-2/ap
 find $S -name __pycache__ -prune -exec rm -rf {} +
 for MODE in bad stuff hold; do
   rm -rf $S/data/*; H=$S/hits-$MODE; rm -f $H
-  (cd $S && GUARD_MODE=$MODE GUARD_HITS=$H DISPATCH_POLICY=opt_tester_bad PORT=$P DATA_DIR=$S/data python3.12 -m app.main > $S/log-$MODE 2>&1 & echo $! > $S/pid)
+  cd $S; GUARD_MODE=$MODE GUARD_HITS=$H DISPATCH_POLICY=opt_tester_bad PORT=$P DATA_DIR=$S/data python3.12 -m app.main > $S/log-$MODE 2>&1 &
+  echo $! > $S/pid; cd - >/dev/null
   sleep 2
   echo "== guard mode $MODE"
   GUARD_RUN=$MODE "$D/run.sh" http://127.0.0.1:$P R1.guard-$MODE
   RC=$?
   if [ $MODE != hold ]; then N=$(cat $H 2>/dev/null | paste -sd+ | bc 2>/dev/null); echo "illegal items offered by the policy: ${N:-0}"; [ "${N:-0}" -gt 0 ] || { echo "FAIL policy was not exercised"; RC=1; }; fi
-  kill -9 $(cat $S/pid) 2>/dev/null; sleep 0.3
+  kill -9 $(cat $S/pid) 2>/dev/null
+  for i in $(seq 1 40); do (exec 3<>/dev/tcp/127.0.0.1/$P) 2>/dev/null || break; sleep 0.25; done
   [ $RC -ne 0 ] && FAIL=1
 done
 exit ${FAIL:-0}

@@ -27,8 +27,9 @@ def decide(view, event, deadline):
     ids = sorted(cs)
     d = out["dispatches"]; bad = 0
     if MODE == "stuff":
+        if len(pend) < 3: return out                     # hold until several are pending, then give them all to the lowest-id courier at once
         for o in pend:
-            d.append([ids[0], o]); 
+            d.append([ids[0], o])
         bad += max(0, len(pend) - (cs[ids[0]]["capacity"] - len(cs[ids[0]]["order_ids"])))
         _hit(bad); return out
     room = {c: cs[c]["capacity"] - len(cs[c]["order_ids"]) for c in ids}
