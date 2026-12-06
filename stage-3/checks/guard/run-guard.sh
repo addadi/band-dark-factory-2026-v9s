@@ -1,9 +1,9 @@
 #!/bin/bash
 # usage: run-guard.sh <worktree-root-of-a-revision> <port>
-# Copies the revision's stage-3/app into a scratch dir under /var/tmp/sx-tester, adds the test-only policy there (never into the repo),
+# Copies the revision's stage-3/app into a scratch dir under $GUARD_SCRATCH (default /var/tmp/sx-tester), adds the test-only policy there (never into the repo),
 # starts it with DISPATCH_POLICY=opt_tester_bad and runs the R1.guard-* checks over HTTP in modes bad, stuff, otw, offshift, hold. Stops what it started.
 W=$1; P=$2; D=$(cd "$(dirname "$0")/.." && pwd)
-S=/var/tmp/sx-tester/guard2-$P; rm -rf $S; mkdir -p $S/data; cp -r $W/stage-3/app $S/app; cp "$D/guard/opt_tester_bad.py" $S/app/policy/
+S=${GUARD_SCRATCH:-/var/tmp/sx-tester}/guard3-$P; rm -rf $S; mkdir -p $S/data; cp -r $W/stage-3/app $S/app; cp "$D/guard/opt_tester_bad.py" $S/app/policy/
 find $S -name __pycache__ -prune -exec rm -rf {} +
 for MODE in bad stuff otw offshift hold; do
   rm -rf $S/data/*; H=$S/hits-$MODE; rm -f $H
