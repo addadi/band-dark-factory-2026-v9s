@@ -126,8 +126,10 @@ class ImportThroughService(Inproc):
         old = {x["courier_id"]: x for x in V2["state"]["couriers"].values()}
         for cid, x in byid.items():
             self.assertIsNone(x["shift"])
-            for k in ("capacity", "order_ids", "route", "status", "location", "delivered_count"):
+            for k in ("capacity", "order_ids", "route", "location", "delivered_count"):
                 self.assertEqual(x[k], old[cid][k], (cid, k))
+            r = old[cid]["route"]
+            self.assertEqual(x["status"], "idle" if not r else ("to_pickup" if r[0]["action"] == "pickup" else "to_dropoff"))
         st, o = c.call("GET", "/orders/ord-0000001", None, "tops")
         self.assertEqual((st, o["scheduled_for"]), (200, None))
         self.assertEqual(o["eta"] is None, o["status"] not in ("dispatched", "picked_up"))
