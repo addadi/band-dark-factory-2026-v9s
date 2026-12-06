@@ -4,6 +4,8 @@ GUARD_MODE=bad : accepts every order; dispatches legally AND offers every illega
                  twice-named orders, unknown courier) and illegal routes (missing stops, dropoff before pickup, foreign orders, first stop changed
                  for a courier on its way, a stop duplicated).
 GUARD_MODE=stuff: tries to give every pending order to the lowest-id courier regardless of capacity.
+GUARD_MODE=otw : (H02) fills the lowest-id courier to capacity (so routes hold several orders), then offers for every courier on its way a LEGAL
+                 permutation of its stops (same stop set, every pickup before its dropoff) whose first stop differs: only the on-its-way rule can refuse it.
 GUARD_MODE=hold: holds everything (no dispatch, no routes): only the overdue guard (§1.4) may dispatch.
 Counts the illegal items offered in $GUARD_HITS."""
 import os
@@ -16,6 +18,20 @@ def _hit(n):
     if HITS and n:
         with open(HITS, "a") as f: f.write("%d\n" % n)
 
+def _legal_other_first(r):
+    for i in range(1, len(r)):
+        cand = [r[i]] + r[:i] + r[i + 1:]
+        if cand[0] == r[0]: continue
+        pos = {}
+        ok = True
+        for k, st in enumerate(cand):
+            if st["action"] == "pickup": pos[st["order_id"]] = k
+            elif st["order_id"] in pos and pos[st["order_id"]] > k: ok = False
+        for k, st in enumerate(cand):
+            if st["action"] == "dropoff" and st["order_id"] in pos and pos[st["order_id"]] > k: ok = False
+        if ok: return cand
+    return None
+
 def decide(view, event, deadline):
     out = {"plans": {}, "dispatches": [], "routes": {}}
     if event["kind"] == "order": out["accept"] = True
@@ -26,6 +42,18 @@ def decide(view, event, deadline):
     cs = view["couriers"]
     ids = sorted(cs)
     d = out["dispatches"]; bad = 0
+    if MODE == "otw":
+        room = {c: cs[c]["capacity"] - len(cs[c]["order_ids"]) for c in ids}
+        for o in pend:                                  # fill couriers one after the other: routes with several orders
+            for c in ids:
+                if room[c] > 0:
+                    d.append([c, o]); room[c] -= 1; break
+        for c in ids:
+            r = cs[c]["route"]
+            if cs[c]["on_its_way"] and len(r) >= 2 and r[0] and not any(x[0] == c for x in d):
+                alt = _legal_other_first(r)
+                if alt: out["routes"][c] = alt; bad += 1
+        _hit(bad); return out
     if MODE == "stuff":
         if len(pend) < 3: return out                     # hold until several are pending, then give them all to the lowest-id courier at once
         for o in pend:

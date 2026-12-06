@@ -44,6 +44,19 @@ def _():
             for c in call("GET", "/couriers", token=OPS)[1]["couriers"]:
                 need(len(c["order_ids"]) <= c["capacity"], "after tick: courier %s holds %d of capacity %d" % (c["courier_id"], len(c["order_ids"]), c["capacity"]))
 
+@check("R1.guard-otw-first-stop-kept", "§Routes (explicit) a policy that returns, for a courier on its way, a legal route whose first stop differs: no response contains that route and the courier's next stop is unchanged (replay: between a response that leaves a courier with a route and its report of that stop, every route item naming it starts with that stop)")
+def _():
+    need_mode("otw")
+    Sim2(61, [4, 3, 2, 4], norders=60, day=2200).run()
+    Sim2(62, [4, 4], norders=50, day=2000, spread=15).run()
+    Sim2(63, [2, 2, 3], norders=40, day=2000).run()
+    reset_ = reset_body(ncouriers=3, caps=[4, 3, 2])
+    need(call("POST", "/_test/reset", reset_)[0] == 204, "reset")
+    for i in range(14):
+        r = place(300 + i, rid="r%d" % (1 + i % 3), drop=(11 + i % 5, 12 + i % 3), cust=1 + i % 2)
+        need(r[0] in (201, 409), r[1])
+        if i % 3 == 2: need(tick(301 + i)[0] == 200, "tick")
+
 @check("R1.guard-hold-days", "§1.4 With a policy that holds every order, no response leaves a courier holding nothing while an accepted order is undispatched past its promised_by (overdue guard alone)")
 def _():
     need_mode("hold")
