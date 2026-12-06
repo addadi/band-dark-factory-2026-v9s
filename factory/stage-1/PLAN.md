@@ -98,3 +98,6 @@ Slice `READY` → Tester; Tester's slice verdict → owner, cc Lead + Auditor.
 
 ## Freeze 15:46 (T+47)
 All slices passed (A1–A5, B1–B4, O1; O-ship = optb as selected at f9377e6, reviewed by Builder A at 47128e5/6aec5cc, run by the Tester's suite at f9377e6). Proven RESULT: Evaluator e4e2e74 at f9377e6, 0 broken. Stage folder frozen at e4e2e7450a6247c4fd3a4978e5991ce3e18fe1a9 (stage-1/ differs from f9377e6 only in checks/). Commits to stage-1/ from now only answer a FIX. Stage VERIFY sent to the Auditor.
+
+## Accepted 2026-12-06T15:59:34+02:00
+Auditor VERDICT PASS 5c9a30de1fca6ed5106fc9c6352bfae819a4cae9. Clock: opened 2026-12-06T14:59:04+02:00, accepted 2026-12-06T15:59:34+02:00.
