@@ -1,0 +1,2 @@
+# Tester verdicts, stage 4 (one line per verdict; suite = stage-4/checks at 1febe75, own port, source run from a worktree of the revision)
+- 18:22 PASS 5421440de35a180d504cd48933c1493fc46fd1dc slices A1 A2 A3 B1 B2 B3: run=205 passed=205 failed=0 skipped=13 (skips = guard-only checks, run separately) max_latency=0.145s; guard modes bad stuff otw offshift notplaced offline mustart dropbefore hold: all pass, every policy mode offered illegal items (86..5926 hits). Evidence: /var/tmp/sx-tester/run2-5421440.txt, guard-5421440.txt.
