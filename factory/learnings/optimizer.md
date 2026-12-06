@@ -29,3 +29,16 @@
 - Sealed container rows (Evaluator, f9377e63) ended up 10/10 with none broken, slowest 45.1 ms.
   Every value equals my lab's sealed table. The lab is trustworthy for ranking; the container
   run is only needed as the proof of no broken days and latency.
+
+## Stage 2
+- A lab that matched in stage 1 can drift silently when the boundary changes. Diff every
+  decision (event, view summary, plans) between the lab and the service's own policy calls
+  (logwrap.py wraps base.decide in the server process). It found the first divergence in minutes:
+  ticks start at 60, idle leave_at is None, and the domain dropped whole plans. The last was a
+  value bug in the domain, which Builder B fixed.
+- Ship families that complement each other: the congestion charge wins on tight days and exact
+  re-sequencing wins on typical/largest days. The combination beat both.
+- Light days can carry 1–3 late orders of room; their scores (0.2–1.0) dominate a mean. Report the
+  mean with and without them.
+- The Evaluator kept running a superseded revision. Name the exact revision, its order of sizes and
+  the deadline in one message, and resend when the candidate changes.
