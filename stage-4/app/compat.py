@@ -1,5 +1,6 @@
 """Upgrades: a stage-1 export (dispatch-export-v1) becomes a stage-2 state document, and a stage-2 state
-document becomes a stage-3 one (no shifts, no schedules, 20 seconds per block all day)."""
+document becomes a stage-3 one (no shifts, no schedules, 20 seconds per block all day), and a stage-3
+state document becomes a stage-4 one (nothing cancelled, no second restaurants, nobody offline)."""
 from . import money
 
 V1_STATE_KEYS = {"restaurants", "couriers", "customers", "ops_token", "orders", "ledger", "queues", "max_at",
@@ -121,3 +122,67 @@ def _convert(s):
     return {"restaurants": s["restaurants"], "couriers": couriers, "customers": s["customers"],
             "ops_token": s["ops_token"], "orders": orders, "ledger": s["ledger"], "plans": {},
             "max_at": s["max_at"], "next_seq": s["next_seq"]}
+
+
+V3_STATE_KEYS = V2_STATE_KEYS | {"traffic"}
+V3_COURIER_KEYS = V2_COURIER_KEYS | {"shift", "last_report_at"}
+V4_ORDER_KEYS = ("cancelled_at", "second_restaurant_id", "second_ready_at", "second_picked_up_at", "dispatch_log")
+
+
+def convert_v3(s):
+    """v3 state document -> v4 (order cancelled_at/second_* null and dispatch_log, courier offline/undo,
+    ledger second_restaurant_id/second_restaurant). Raises ValueError for anything that is not a
+    well-formed stage-3 state."""
+    try:
+        return _convert_v3(s)
+    except ValueError:
+        raise
+    except Exception as e:
+        raise ValueError("not a stage-3 state: %r" % (e,))
+
+
+def _convert_v3(s):
+    if not isinstance(s, dict) or set(s) != V3_STATE_KEYS:
+        raise ValueError("stage-3 state keys")
+    if not isinstance(s["couriers"], dict) or not isinstance(s["orders"], list) or not isinstance(s["ledger"], list):
+        raise ValueError("stage-3 state shape")
+    couriers = {}
+    for cid, c in s["couriers"].items():
+        if not isinstance(c, dict) or set(c) != V3_COURIER_KEYS:
+            raise ValueError("courier")
+        rec = dict(c)
+        rec["offline"] = False
+        rec["undo"] = None
+        couriers[cid] = rec
+    orders = []
+    for o in s["orders"]:
+        if not isinstance(o, dict) or any(k in o for k in V4_ORDER_KEYS):
+            raise ValueError("order")
+        rec = dict(o)
+        for k in V4_ORDER_KEYS[:4]:
+            rec[k] = None
+        rec["dispatch_log"] = [[o["courier_id"], o["dispatched_at"], None]] if o["courier_id"] is not None else []
+        orders.append(rec)
+    ledger = []
+    for e in s["ledger"]:
+        if not isinstance(e, dict) or "second_restaurant" in e or "second_restaurant_id" in e:
+            raise ValueError("ledger entry")
+        ledger.append(dict(e, second_restaurant_id=None, second_restaurant=0))
+    out = dict(s)
+    out["couriers"] = couriers
+    out["orders"] = orders
+    out["ledger"] = ledger
+    return out
+
+
+def upgrade(sdoc, fmt):
+    """The state document of an export in format `fmt` ("v1", "v2", "v3" or "v4") as a v4 document."""
+    if fmt == "v1":
+        sdoc = convert_state(sdoc)
+        fmt = "v2"
+    if fmt == "v2":
+        sdoc = convert_v2(sdoc)
+        fmt = "v3"
+    if fmt == "v3":
+        sdoc = convert_v3(sdoc)
+    return sdoc

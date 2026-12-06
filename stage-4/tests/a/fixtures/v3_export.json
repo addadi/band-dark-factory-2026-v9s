@@ -1,0 +1,555 @@
+{
+ "format": "dispatch-export-v3",
+ "state": {
+  "restaurants": {
+   "r1": {
+    "x": 10,
+    "y": 12,
+    "prep_seconds": 600
+   }
+  },
+  "couriers": {
+   "c1": {
+    "courier_id": "c1",
+    "token": "tc1",
+    "capacity": 2,
+    "location": {
+     "x": 10,
+     "y": 12
+    },
+    "order_ids": [
+     "ord-0000001",
+     "ord-0000002"
+    ],
+    "route": [
+     {
+      "order_id": "ord-0000002",
+      "action": "pickup"
+     },
+     {
+      "order_id": "ord-0000002",
+      "action": "dropoff"
+     },
+     {
+      "order_id": "ord-0000001",
+      "action": "dropoff"
+     }
+    ],
+    "leave_at": 700,
+    "delivered_count": 0,
+    "shift": {
+     "start": 0,
+     "end": 28800
+    },
+    "last_report_at": 700
+   },
+   "c2": {
+    "courier_id": "c2",
+    "token": "tc2",
+    "capacity": 1,
+    "location": {
+     "x": 12,
+     "y": 40
+    },
+    "order_ids": [],
+    "route": [],
+    "leave_at": null,
+    "delivered_count": 1,
+    "shift": null,
+    "last_report_at": 900
+   },
+   "c3": {
+    "courier_id": "c3",
+    "token": "tc3",
+    "capacity": 3,
+    "location": {
+     "x": 40,
+     "y": 40
+    },
+    "order_ids": [],
+    "route": [],
+    "leave_at": null,
+    "delivered_count": 0,
+    "shift": {
+     "start": 100,
+     "end": 5000
+    },
+    "last_report_at": null
+   }
+  },
+  "customers": {
+   "u1": "tu1"
+  },
+  "ops_token": "tops",
+  "orders": [
+   {
+    "order_id": "ord-0000001",
+    "customer_id": "u1",
+    "restaurant_id": "r1",
+    "dropoff": {
+     "x": 30,
+     "y": 18
+    },
+    "price": 8400,
+    "status": "picked_up",
+    "placed_at": 0,
+    "ready_at": 600,
+    "promised_by": 2020,
+    "courier_id": "c1",
+    "dispatched_at": 0,
+    "picked_up_at": 700,
+    "delivered_at": null,
+    "scheduled_for": null,
+    "pay": 0
+   },
+   {
+    "order_id": "ord-0000002",
+    "customer_id": "u1",
+    "restaurant_id": "r1",
+    "dropoff": {
+     "x": 31,
+     "y": 18
+    },
+    "price": 9000,
+    "status": "dispatched",
+    "placed_at": 5,
+    "ready_at": 605,
+    "promised_by": 2045,
+    "courier_id": "c1",
+    "dispatched_at": 5,
+    "picked_up_at": null,
+    "delivered_at": null,
+    "scheduled_for": null,
+    "pay": 0
+   },
+   {
+    "order_id": "ord-0000003",
+    "customer_id": "u1",
+    "restaurant_id": "r1",
+    "dropoff": {
+     "x": 12,
+     "y": 40
+    },
+    "price": 7000,
+    "status": "delivered",
+    "placed_at": 10,
+    "ready_at": 610,
+    "promised_by": 2110,
+    "courier_id": "c2",
+    "dispatched_at": 10,
+    "picked_up_at": 705,
+    "delivered_at": 900,
+    "scheduled_for": null,
+    "pay": 300
+   },
+   {
+    "order_id": "ord-0000004",
+    "customer_id": "u1",
+    "restaurant_id": "r1",
+    "dropoff": {
+     "x": 33,
+     "y": 20
+    },
+    "price": 6500,
+    "status": "placed",
+    "placed_at": 20,
+    "ready_at": 2000,
+    "promised_by": 3892,
+    "courier_id": null,
+    "dispatched_at": null,
+    "picked_up_at": null,
+    "delivered_at": null,
+    "scheduled_for": 2000,
+    "pay": 0
+   }
+  ],
+  "ledger": [
+   {
+    "order_id": "ord-0000003",
+    "courier_id": "c2",
+    "restaurant_id": "r1",
+    "price": 7000,
+    "restaurant": 4900,
+    "courier": 900,
+    "platform": 1200
+   }
+  ],
+  "plans": {
+   "c1": [
+    {
+     "order_id": "ord-0000002",
+     "action": "pickup"
+    },
+    {
+     "order_id": "ord-0000002",
+     "action": "dropoff"
+    },
+    {
+     "order_id": "ord-0000001",
+     "action": "dropoff"
+    },
+    {
+     "order_id": "ord-0000004",
+     "action": "pickup"
+    },
+    {
+     "order_id": "ord-0000004",
+     "action": "dropoff"
+    }
+   ]
+  },
+  "max_at": 1000,
+  "next_seq": 5,
+  "traffic": [
+   {
+    "from": 0,
+    "seconds_per_block": 20
+   },
+   {
+    "from": 900,
+    "seconds_per_block": 32
+   }
+  ]
+ },
+ "idem": [
+  [
+   [
+    "customer",
+    "u1"
+   ],
+   "k-o0",
+   "POST /orders {\"at\":0,\"dropoff\":{\"x\":30,\"y\":18},\"price\":8400,\"restaurant_id\":\"r1\"}",
+   201,
+   {
+    "order": {
+     "order_id": "ord-0000001",
+     "customer_id": "u1",
+     "restaurant_id": "r1",
+     "dropoff": {
+      "x": 30,
+      "y": 18
+     },
+     "price": 8400,
+     "status": "dispatched",
+     "placed_at": 0,
+     "ready_at": 600,
+     "promised_by": 2020,
+     "courier_id": "c1",
+     "dispatched_at": 0,
+     "picked_up_at": null,
+     "delivered_at": null,
+     "scheduled_for": null,
+     "eta": 1120
+    },
+    "dispatches": [
+     {
+      "courier_id": "c1",
+      "order_id": "ord-0000001"
+     }
+    ],
+    "routes": [
+     {
+      "courier_id": "c1",
+      "stops": [
+       {
+        "order_id": "ord-0000001",
+        "action": "pickup"
+       },
+       {
+        "order_id": "ord-0000001",
+        "action": "dropoff"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  [
+   [
+    "customer",
+    "u1"
+   ],
+   "k-o1",
+   "POST /orders {\"at\":5,\"dropoff\":{\"x\":31,\"y\":18},\"price\":9000,\"restaurant_id\":\"r1\"}",
+   201,
+   {
+    "order": {
+     "order_id": "ord-0000002",
+     "customer_id": "u1",
+     "restaurant_id": "r1",
+     "dropoff": {
+      "x": 31,
+      "y": 18
+     },
+     "price": 9000,
+     "status": "dispatched",
+     "placed_at": 5,
+     "ready_at": 605,
+     "promised_by": 2045,
+     "courier_id": "c1",
+     "dispatched_at": 5,
+     "picked_up_at": null,
+     "delivered_at": null,
+     "scheduled_for": null,
+     "eta": 1157
+    },
+    "dispatches": [
+     {
+      "courier_id": "c1",
+      "order_id": "ord-0000002"
+     }
+    ],
+    "routes": [
+     {
+      "courier_id": "c1",
+      "stops": [
+       {
+        "order_id": "ord-0000001",
+        "action": "pickup"
+       },
+       {
+        "order_id": "ord-0000002",
+        "action": "pickup"
+       },
+       {
+        "order_id": "ord-0000001",
+        "action": "dropoff"
+       },
+       {
+        "order_id": "ord-0000002",
+        "action": "dropoff"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  [
+   [
+    "customer",
+    "u1"
+   ],
+   "k-o2",
+   "POST /orders {\"at\":10,\"dropoff\":{\"x\":12,\"y\":40},\"price\":7000,\"restaurant_id\":\"r1\"}",
+   201,
+   {
+    "order": {
+     "order_id": "ord-0000003",
+     "customer_id": "u1",
+     "restaurant_id": "r1",
+     "dropoff": {
+      "x": 12,
+      "y": 40
+     },
+     "price": 7000,
+     "status": "dispatched",
+     "placed_at": 10,
+     "ready_at": 610,
+     "promised_by": 2110,
+     "courier_id": "c2",
+     "dispatched_at": 10,
+     "picked_up_at": null,
+     "delivered_at": null,
+     "scheduled_for": null,
+     "eta": 1210
+    },
+    "dispatches": [
+     {
+      "courier_id": "c2",
+      "order_id": "ord-0000003"
+     }
+    ],
+    "routes": [
+     {
+      "courier_id": "c2",
+      "stops": [
+       {
+        "order_id": "ord-0000003",
+        "action": "pickup"
+       },
+       {
+        "order_id": "ord-0000003",
+        "action": "dropoff"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  [
+   [
+    "customer",
+    "u1"
+   ],
+   "k-o3",
+   "POST /orders {\"at\":20,\"dropoff\":{\"x\":33,\"y\":20},\"price\":6500,\"restaurant_id\":\"r1\",\"scheduled_for\":2000}",
+   201,
+   {
+    "order": {
+     "order_id": "ord-0000004",
+     "customer_id": "u1",
+     "restaurant_id": "r1",
+     "dropoff": {
+      "x": 33,
+      "y": 20
+     },
+     "price": 6500,
+     "status": "placed",
+     "placed_at": 20,
+     "ready_at": 2000,
+     "promised_by": 3892,
+     "courier_id": null,
+     "dispatched_at": null,
+     "picked_up_at": null,
+     "delivered_at": null,
+     "scheduled_for": 2000,
+     "eta": null
+    },
+    "dispatches": [],
+    "routes": [
+     {
+      "courier_id": "c1",
+      "stops": [
+       {
+        "order_id": "ord-0000001",
+        "action": "pickup"
+       },
+       {
+        "order_id": "ord-0000002",
+        "action": "pickup"
+       },
+       {
+        "order_id": "ord-0000002",
+        "action": "dropoff"
+       },
+       {
+        "order_id": "ord-0000001",
+        "action": "dropoff"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  [
+   [
+    "courier",
+    "c1"
+   ],
+   "k-p1",
+   "POST /couriers/c1/reports {\"at\":700,\"event\":\"picked_up\",\"order_id\":\"ord-0000001\"}",
+   200,
+   {
+    "courier": {
+     "courier_id": "c1",
+     "status": "to_pickup",
+     "location": {
+      "x": 10,
+      "y": 12
+     },
+     "order_id": "ord-0000002",
+     "delivered_count": 0,
+     "capacity": 2,
+     "order_ids": [
+      "ord-0000001",
+      "ord-0000002"
+     ],
+     "route": [
+      {
+       "order_id": "ord-0000002",
+       "action": "pickup"
+      },
+      {
+       "order_id": "ord-0000002",
+       "action": "dropoff"
+      },
+      {
+       "order_id": "ord-0000001",
+       "action": "dropoff"
+      }
+     ],
+     "shift": {
+      "start": 0,
+      "end": 28800
+     }
+    },
+    "dispatches": [],
+    "routes": []
+   }
+  ],
+  [
+   [
+    "courier",
+    "c2"
+   ],
+   "k-p2",
+   "POST /couriers/c2/reports {\"at\":705,\"event\":\"picked_up\",\"order_id\":\"ord-0000003\"}",
+   200,
+   {
+    "courier": {
+     "courier_id": "c2",
+     "status": "to_dropoff",
+     "location": {
+      "x": 10,
+      "y": 12
+     },
+     "order_id": "ord-0000003",
+     "delivered_count": 0,
+     "capacity": 1,
+     "order_ids": [
+      "ord-0000003"
+     ],
+     "route": [
+      {
+       "order_id": "ord-0000003",
+       "action": "dropoff"
+      }
+     ],
+     "shift": null
+    },
+    "dispatches": [],
+    "routes": []
+   }
+  ],
+  [
+   [
+    "courier",
+    "c2"
+   ],
+   "k-d2",
+   "POST /couriers/c2/reports {\"at\":900,\"event\":\"delivered\",\"order_id\":\"ord-0000003\"}",
+   200,
+   {
+    "courier": {
+     "courier_id": "c2",
+     "status": "idle",
+     "location": {
+      "x": 12,
+      "y": 40
+     },
+     "order_id": null,
+     "delivered_count": 1,
+     "capacity": 1,
+     "order_ids": [],
+     "route": [],
+     "shift": null
+    },
+    "dispatches": [],
+    "routes": []
+   }
+  ],
+  [
+   [
+    "ops",
+    "ops"
+   ],
+   "k-t1",
+   "POST /ticks {\"at\":1000}",
+   200,
+   {
+    "dispatches": [],
+    "routes": []
+   }
+  ]
+ ]
+}

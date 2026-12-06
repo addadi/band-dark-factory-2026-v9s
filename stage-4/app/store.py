@@ -6,7 +6,8 @@ import time
 
 from . import compat
 
-FORMAT = "dispatch-export-v3"
+FORMAT = "dispatch-export-v4"
+FORMAT_V3 = "dispatch-export-v3"  # a stage-3 export: imported through compat.py
 FORMAT_V2 = "dispatch-export-v2"  # a stage-2 export: imported through compat.py
 FORMAT_V1 = "dispatch-export-v1"  # a stage-1 export: imported through compat.py
 
@@ -41,15 +42,13 @@ def parse_idem_entry(e):
 
 def parse_export(doc, state_cls):
     """-> (state, idem dict); ValueError for anything this service did not produce."""
-    if not isinstance(doc, dict) or doc.get("format") not in (FORMAT, FORMAT_V2, FORMAT_V1):
+    if not isinstance(doc, dict) or doc.get("format") not in (FORMAT, FORMAT_V3, FORMAT_V2, FORMAT_V1):
         raise ValueError("format")
     if not isinstance(doc.get("state"), dict) or not isinstance(doc.get("idem"), list):
         raise ValueError("shape")
     sdoc = doc["state"]
-    if doc["format"] == FORMAT_V1:
-        sdoc = compat.convert_v2(compat.convert_state(sdoc))  # ValueError if not a well-formed stage-1 state
-    elif doc["format"] == FORMAT_V2:
-        sdoc = compat.convert_v2(sdoc)
+    if doc["format"] != FORMAT:  # ValueError if it is not a well-formed export of that earlier stage
+        sdoc = compat.upgrade(sdoc, {FORMAT_V1: "v1", FORMAT_V2: "v2", FORMAT_V3: "v3"}[doc["format"]])
     try:
         state = state_cls.from_doc(sdoc)
     except ValueError:
