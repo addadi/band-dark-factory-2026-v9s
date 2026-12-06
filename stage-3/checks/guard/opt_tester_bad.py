@@ -6,6 +6,8 @@ GUARD_MODE=bad : accepts every order; dispatches legally AND offers every illega
 GUARD_MODE=stuff: tries to give every pending order to the lowest-id courier regardless of capacity.
 GUARD_MODE=otw : (H02) fills the lowest-id courier to capacity (so routes hold several orders), then offers for every courier on its way a LEGAL
                  permutation of its stops (same stop set, every pickup before its dropoff) whose first stop differs: only the on-its-way rule can refuse it.
+GUARD_MODE=offshift: (stage 3) dispatches every pending order round-robin to every courier with room, on shift or not; counts the dispatches it offers to couriers
+                 that are off shift at max(view max_at, event at): only the dispatch guard's "on shift" rule can refuse them.
 GUARD_MODE=hold: holds everything (no dispatch, no routes): only the overdue guard (§1.4) may dispatch.
 Counts the illegal items offered in $GUARD_HITS."""
 import os
@@ -42,6 +44,16 @@ def decide(view, event, deadline):
     cs = view["couriers"]
     ids = sorted(cs)
     d = out["dispatches"]; bad = 0
+    if MODE == "offshift":
+        at = max(view.get("max_at") or 0, event.get("at") or 0)
+        room = {c: cs[c]["capacity"] - len(cs[c]["order_ids"]) for c in ids}
+        for o in pend:
+            for c in ids:
+                if room[c] > 0:
+                    sh = cs[c].get("shift")
+                    if sh and not (sh["start"] <= at < sh["end"]): bad += 1
+                    d.append([c, o]); room[c] -= 1; break
+        _hit(bad); return out
     if MODE == "otw":
         room = {c: cs[c]["capacity"] - len(cs[c]["order_ids"]) for c in ids}
         for o in pend:                                  # fill couriers one after the other: routes with several orders

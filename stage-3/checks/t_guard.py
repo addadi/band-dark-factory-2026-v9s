@@ -3,6 +3,7 @@ one route per courier) and overdue guard (§1.4) with a test-only adversarial po
 import os
 from lib import *
 from t_sim2 import Sim2
+from t_sim3 import Sim3, TR1
 
 def need_mode(m):
     if os.environ.get("GUARD_RUN") != m:
@@ -56,6 +57,17 @@ def _():
         r = place(300 + i, rid="r%d" % (1 + i % 3), drop=(11 + i % 5, 12 + i % 3), cust=1 + i % 2)
         need(r[0] in (201, 409), r[1])
         if i % 3 == 2: need(tick(301 + i)[0] == 200, "tick")
+
+@check("S3guard.offshift-never-dispatched", "Shifts (stage 3): with a policy that dispatches to couriers whether or not they are on shift, no response dispatches to a courier off shift at the request's at (lib.replay on every response), and the days stay consistent")
+def _():
+    need_mode("offshift")
+    Sim3(81, [2, 3, 1, 2], norders=70, day=2600, shifts=[(0, 1200), (900, 2200), None, (1500, 10 ** 6)]).run()
+    Sim3(82, [4, 2], norders=50, day=2400, shifts=[(300, 1300), (1000, 3000)], traffic=TR1, late=0.3, sched=0.3).run()
+
+@check("S3guard.hold-shifts-overdue-guard", "§1.4 + Shifts (stage 3): with a policy that holds everything, the overdue guard alone dispatches to idle couriers ON SHIFT only (invariant 4 counts only couriers on shift; nothing dispatches off shift)")
+def _():
+    need_mode("hold")
+    Sim3(83, [1, 2, 3, 1], norders=45, day=2200, shifts=[(0, 1000), None, (800, 2500), (1500, 10 ** 6)], late=0.2).run()
 
 @check("R1.guard-hold-days", "§1.4 With a policy that holds every order, no response leaves a courier holding nothing while an accepted order is undispatched past its promised_by (overdue guard alone)")
 def _():
