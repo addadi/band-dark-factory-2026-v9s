@@ -61,7 +61,18 @@ def push(t, kind, payload):
 
 def stop_loc(s):
     o = orders[s["order_id"]]
-    return REST[o["rest"]] if s["action"] == "pickup" else o["drop"]
+    if s["action"] == "pickup":
+        return REST[o["rest"]]
+    return REST[o["rest2"]] if s["action"] == "second_pickup" else o["drop"]
+
+
+def stops_of(oid):
+    return [{"order_id": oid, "action": "pickup"}] + (
+        [{"order_id": oid, "action": "second_pickup"}] if orders[oid].get("rest2") else []) + [
+        {"order_id": oid, "action": "dropoff"}]
+
+
+EVENT = {"pickup": "picked_up", "second_pickup": "second_picked_up", "dropoff": "delivered"}
 
 
 def schedule(c, at):
@@ -74,6 +85,8 @@ def schedule(c, at):
     arrive = at + travel(st["loc"], stop_loc(s))
     if s["action"] == "pickup":
         arrive = max(arrive, orders[s["order_id"]]["ready"])
+    elif s["action"] == "second_pickup":
+        arrive = max(arrive, orders[s["order_id"]]["ready2"])
     st["ev"] = (s["order_id"], s["action"])
     push(arrive, "report", (c, s["order_id"], s["action"]))
 
@@ -82,8 +95,7 @@ def apply(resp, at, reporter=None):
     held_before = {c: bool(v["route"]) for c, v in cour.items()}
     for d in resp.get("dispatches", []):
         o = orders[d["order_id"]]
-        cour[d["courier_id"]]["route"] += [{"order_id": d["order_id"], "action": "pickup"},
-                                           {"order_id": d["order_id"], "action": "dropoff"}]
+        cour[d["courier_id"]]["route"] += stops_of(d["order_id"])
     for r in resp.get("routes", []):
         cour[r["courier_id"]]["route"] = r["stops"]
     for c, st in cour.items():
@@ -107,11 +119,16 @@ while q:
     if kind == "order":
         rid = rnd.choice(list(REST))
         drop = near(REST[rid], 70)
-        st, r = call("POST", "/orders", {"restaurant_id": rid, "dropoff": {"x": drop[0], "y": drop[1]},
-                                         "price": rnd.randrange(3000, 20000), "at": t}, "demo-u1", True)
+        body = {"restaurant_id": rid, "dropoff": {"x": drop[0], "y": drop[1]},
+                "price": rnd.randrange(3000, 20000), "at": t}
+        if p % 5 == 2:  # an order from two restaurants
+            body["second_restaurant_id"] = rnd.choice([x for x in REST if x != rid])
+        st, r = call("POST", "/orders", body, "demo-u1", True)
         if st == 201:
             placed += 1
-            orders[r["order"]["order_id"]] = {"rest": rid, "drop": drop, "ready": r["order"]["ready_at"]}
+            orders[r["order"]["order_id"]] = {"rest": rid, "drop": drop, "ready": r["order"]["ready_at"],
+                                              "rest2": body.get("second_restaurant_id"),
+                                              "ready2": r["order"]["second_ready_at"]}
             apply(r, t)
         else:
             refused += 1
@@ -119,11 +136,24 @@ while q:
         st, r = call("POST", "/ticks", {"at": t}, "demo-ops", True)
         if st == 200:
             apply(r, t)
+        if t % 300 == 0 and t >= 600:  # a customer cancels an order that is still waiting
+            st, lst = call("GET", "/orders?status=placed&limit=1", None, "demo-ops")
+            if st == 200 and lst["orders"]:
+                st, r = call("POST", "/orders/%s/cancel" % lst["orders"][0]["order_id"], {"at": t}, "demo-u1", True)
+                if st == 200:
+                    apply(r, t)
+        if t == (until // 60 // 2) * 60:  # an idle courier goes offline for the rest of the day
+            idle = [c for c, v in cour.items() if not v["route"] and not v.get("off")]
+            if idle:
+                st, r = call("POST", "/couriers/%s/reports" % idle[0], {"event": "offline", "at": t}, "demo-" + idle[0], True)
+                if st == 200:
+                    cour[idle[0]]["off"] = True
+                    apply(r, t)
     else:
         c, oid, action = p
         if cour[c]["ev"] != (oid, action) or not cour[c]["route"] or cour[c]["route"][0] != {"order_id": oid, "action": action}:
             continue  # superseded
-        ev = "picked_up" if action == "pickup" else "delivered"
+        ev = EVENT[action]
         st, r = call("POST", "/couriers/%s/reports" % c, {"event": ev, "order_id": oid, "at": t}, "demo-" + c, True)
         if st == 200:
             cour[c]["loc"] = stop_loc({"order_id": oid, "action": action})
