@@ -83,5 +83,19 @@ class OptB2(unittest.TestCase):
         self.assertEqual(optb.decide(v, ev, None), base.decide(v, ev, None))
 
 
+class OptC2(unittest.TestCase):
+    def test_reporter_route_resequenced_and_valid(self):
+        from app.policy import optc
+        orders = {"a": order("a", dx=40), "b": order("b", dx=5)}
+        route = [P("a"), P("b"), D("a"), D("b")]
+        c = courier(cap=2, route=route, held=["a", "b"], way=False)
+        v = view({"c1": c}, orders, plans={"c1": route})
+        d = optc.decide(v, {"kind": "report", "at": 0, "courier_id": "c1"}, None)
+        r = d["routes"].get("c1", route)
+        self.assertEqual(sorted((s["order_id"], s["action"]) for s in r), sorted((s["order_id"], s["action"]) for s in route))
+        self.assertLess([s["order_id"] + s["action"] for s in r].index("apickup"), [s["order_id"] + s["action"] for s in r].index("adropoff"))
+        self.assertEqual(r[2:], [D("b"), D("a")])  # nearer drop-off first
+
+
 if __name__ == "__main__":
     unittest.main()

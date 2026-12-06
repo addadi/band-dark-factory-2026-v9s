@@ -6,14 +6,14 @@ stops that keeps each pickup before its dropoff, the capacity, and the fixed nex
 courier on its way), maximizing the plan's value, then the earliest finish:
 - after an order is inserted (the starting policy's choice of courier and acceptance), and
 - for the courier whose report this request is (it may reorder all of its stops).
-Optionally (OPTC_MU > 0) the stage-1 congestion charge picks the insertion."""
+The stage-1 congestion charge (MU=1 agorot/s when mean plan backlog > B0=2000 s) picks the insertion and decides acceptance."""
 import os
 import time
 
 from . import base
 
 MAX_STOPS = int(os.environ.get("OPTC_MAX_STOPS", "9"))
-MU = float(os.environ.get("OPTC_MU", "0"))
+MU = float(os.environ.get("OPTC_MU", "1"))
 B0 = float(os.environ.get("OPTC_B0", "2000"))
 step = base.step
 
