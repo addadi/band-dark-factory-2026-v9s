@@ -1,4 +1,5 @@
-"""Upgrades: a stage-1 export (written by the ACCEPTED stage-1 service, started from the repo's stage-1/) imports into the stage-2 service
+"""(S3: the imported service is the stage-3 one; order objects gain scheduled_for/eta and couriers shift, stripped before comparing with the earlier stages)
+Upgrades: a stage-1 export (written by the ACCEPTED stage-1 service, started from the repo's stage-1/) imports into the stage-2 service
 and the day continues; responses completed before the export repeat exactly. Plus a stage-2 round trip with multi-stop routes."""
 import os, shutil, socket, subprocess, sys, tempfile, copy, json
 from lib import *
@@ -110,8 +111,17 @@ class url_ctx:
         if self.u: self.c.__exit__(*a)
         return False
 
-STRIP = {"capacity", "order_ids", "route"}
+STRIP = {"capacity", "order_ids", "route", "shift"}
 def strip(c): return {k: v for k, v in c.items() if k not in STRIP}
+
+def ostrip(listing):
+    """GET /orders listing of stage 3 without the keys later stages added (scheduled_for must be null for imported orders; eta an integer iff in flight)"""
+    out = {"orders": [], "has_more": listing["has_more"]}
+    for o in listing["orders"]:
+        need(o["scheduled_for"] is None, "imported order %s has scheduled_for %r" % (o["order_id"], o["scheduled_for"]))
+        need((o["status"] in ("dispatched", "picked_up")) == isinstance(o["eta"], int), "imported order %s: eta %r for status %s" % (o["order_id"], o["eta"], o["status"]))
+        out["orders"].append({k: v for k, v in o.items() if k not in ("scheduled_for", "eta")})
+    return out
 
 @check("S2up.stage1-export-imports-and-day-continues", "Upgrades: POST /_test/import accepts a document exported by the stage-1 service; every courier has capacity 1 and the day continues from where the export left it")
 def _():
@@ -119,7 +129,7 @@ def _():
         doc, keys, views, placed = build_day_s1(S1.url)
         r = call("POST", "/_test/import", doc)
         need(r[0] == 204, "import of a stage-1 export: expected 204, got %s %s" % (r[0], r[1]))
-        need(call("GET", "/orders?limit=200", token=OPS)[1] == views["orders"], "orders differ after import")
+        need(ostrip(call("GET", "/orders?limit=200", token=OPS)[1]) == views["orders"], "orders differ after import")
         need(call("GET", "/ledger?limit=200", token=OPS)[1] == views["ledger"], "ledger differs after import")
         need(call("GET", "/summary", token=OPS)[1] == views["summary"], "summary differs after import: %s vs %s" % (call("GET", "/summary", token=OPS)[1], views["summary"]))
         for i in range(1, 6):
@@ -155,9 +165,10 @@ def _():
         if n1 in ("pickup", "deliver"):
             need(strip(r1[1]["courier"]) == strip(r2[1]["courier"]) or r2[1]["dispatches"] != [], "%s courier: %s vs %s" % (n1, r1[1]["courier"], r2[1]["courier"]))
         else:
+            if n1 == "orders": r2 = (r2[0], ostrip(r2[1]))
             need(r1[1] == r2[1], "%s differs after import:\n stage1 %s\n stage2 %s" % (n1, json.dumps(r1[1])[:500], json.dumps(r2[1])[:500]))
 
-@check("S2up.import-rejects-foreign-documents", "Upgrades: anything that is neither a stage-1 nor a stage-2 export is 422 validation_failed and changes nothing")
+@check("S2up.import-rejects-foreign-documents", "Upgrades: anything that is not an export of an earlier stage (or of this one) is 422 validation_failed and changes nothing")
 def _():
     reset(ncouriers=2)
     need(place(100, rid="r3", drop=(1, 1))[0] == 201, "place")
@@ -165,7 +176,7 @@ def _():
     with Stage1() as S1:
         doc, *_x = build_day_s1(S1.url)
     # restore our state first (build_day wiped the stage-1 world only)
-    for bad in ({}, [], {"format": "dispatch-export-v9"}, {"format": "dispatch-export-v1"}, {"format": "dispatch-export-v1", "state": {}, "idem": []}, dict(doc, format="dispatch-export-v3")):
+    for bad in ({}, [], {"format": "dispatch-export-v9"}, {"format": "dispatch-export-v1"}, {"format": "dispatch-export-v1", "state": {}, "idem": []}):
         r = call("POST", "/_test/import", bad)
         try: err(r, 422, "validation_failed")
         except Fail as e: raise Fail("%s: %s" % (str(bad)[:60], e))
