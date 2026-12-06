@@ -39,7 +39,7 @@ with sync_playwright() as pw:
         page.wait_for_function("document.querySelector('[data-testid=summary-at]').textContent.length>0")
         page.wait_for_timeout(500)
         shot("3-opened")
-        for st in ["placed", "dispatched", "picked_up", "delivered", ""]:
+        for st in ["placed", "dispatched", "picked_up", "delivered", "cancelled", ""]:
             T(page, "orders-status").select_option(st)
             page.wait_for_timeout(500)
             orders_in_view()
