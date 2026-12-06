@@ -14,7 +14,7 @@ from app.policy import Overrun
 RESTS = {"r1": (10, 0), "r2": (20, 0)}
 
 
-PREP = {"r1": {"prep_seconds": 600}, "r2": {"prep_seconds": 600}}
+PREP = {"r1": {"prep_seconds": 600}, "r2": {"prep_seconds": 600}, "r3": {"prep_seconds": 600}}
 
 
 def mk(couriers=(("c1", (0, 0), 1),), rests=None, customers=("u1", "u2"), traffic=None, shifts=None):
@@ -950,7 +950,7 @@ def check_response(tc_s, body, before, own):
     # one order, one courier
     held = [oid for c in s.couriers.values() for oid in c["order_ids"]]
     assert len(held) == len(set(held))
-    idle = [c for c in s.couriers.values() if not c["route"]]
+    idle = [c for c in s.couriers.values() if not c["route"] and domain._on_shift(c, s.max_at)]  # invariant 4
     if idle:
         assert not [o for o in s.pending.values() if o["promised_by"] <= s.max_at], "overdue with an idle courier"
 

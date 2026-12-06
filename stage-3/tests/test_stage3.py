@@ -1,11 +1,16 @@
 """Stage 3 (Builder B): traffic, shifts, scheduled orders, late reports, guards on shift, doc v3."""
 import copy
+import heapq
+import random
+import types
 import unittest
+from unittest import mock
 
 from app import domain, traffic, validate
 from app.domain import ApiError, State
 
-from tests.test_domain import (S, err, fake_policy, greedy, mk, order_body, place, rep, scripted)
+from tests.test_domain import (S, check_response, err, fake_policy, greedy, mk, order_body, place, rep,
+                               scripted)
 
 T3 = [{"from": 0, "seconds_per_block": 20}, {"from": 1000, "seconds_per_block": 40},
       {"from": 2000, "seconds_per_block": 10}]
@@ -270,6 +275,255 @@ class Shifts(unittest.TestCase):
         self.assertEqual(s.orders[a]["status"], "placed")
 
 
+class LateReports(unittest.TestCase):
+    """A report may be below the highest accepted `at`; stale only against the courier's own previous
+    report and (picked_up) the order's dispatched_at."""
+
+    def setup(self, **kw):
+        s = mk((("c1", (0, 0), 1), ("c2", (0, 0), 1)), **kw)
+        with fake_policy(greedy):
+            a, _ = place(s, 100)            # c1, ready 700
+            b, _ = place(s, 150)            # c2, ready 750
+            s.report("c2", rep("picked_up", b, 3000))   # highest accepted at: 3000
+        return s, a, b
+
+    def test_late_accepted_effects_at_own_at(self):
+        s, a, b = self.setup()
+        with fake_policy(greedy):
+            st, body, delta = s.report("c1", rep("picked_up", a, 800))
+        self.assertEqual(st, 200)
+        o = s.orders[a]
+        self.assertEqual((o["status"], o["picked_up_at"]), ("picked_up", 800))
+        self.assertEqual(s.couriers["c1"]["location"], {"x": 10, "y": 0})
+        self.assertEqual(s.couriers["c1"]["last_report_at"], 800)
+        self.assertEqual(s.max_at, 3000)
+        self.assertEqual(delta["max_at"], 3000)
+        self.assertEqual(s.couriers["c1"]["leave_at"], 3000)  # leaves its stop at the highest accepted at
+
+    def test_late_accepted_cells(self):
+        # (event sequence for c1) -> status of the last report
+        s, a, b = self.setup()
+        with fake_policy(greedy):
+            cells = [("picked_up", 700, 200),     # at == ready_at, == well below max_at
+                     ("delivered", 700, 200),     # equal to its previous accepted report
+                     ]
+            for ev, at, want in cells:
+                st = s.report("c1", rep(ev, a, at))[0]
+                self.assertEqual(st, want, (ev, at))
+        self.assertEqual(s.orders[a]["delivered_at"], 700)
+        self.assertEqual(s.max_at, 3000)
+
+    def test_stale_cells(self):
+        s, a, b = self.setup()
+        with fake_policy(greedy):
+            s.report("c1", rep("picked_up", a, 900))
+            # below the courier's previous report (either event)
+            self.assertEqual(err(s.report, "c1", rep("delivered", a, 899)), (409, "stale_time"))
+            self.assertEqual(err(s.report, "c1", rep("picked_up", a, 100)), (409, "stale_time"))
+            # equal is fine; a delivery below the pickup is stale because the pickup was the previous report
+            st, _, _ = s.report("c1", rep("delivered", a, 900))
+            self.assertEqual(st, 200)
+            # delivered-then-new-order: below the delivery report is stale, at it is fine
+        self.assertEqual(s.orders[a]["delivered_at"], 900)
+
+    def test_stale_after_delivery_report(self):
+        s, a, b = self.setup()
+        with fake_policy(greedy):
+            c, _ = place(s, 3000)  # pending (both busy... c2 holds b) -> goes to c1 only once free
+            s.report("c1", rep("picked_up", a, 900))
+            st, body, _ = s.report("c1", rep("delivered", a, 1000))
+            self.assertEqual(body["dispatches"], [{"courier_id": "c1", "order_id": c}])
+            self.assertEqual(s.orders[c]["dispatched_at"], 3000)  # at the highest accepted at
+            # pickup of the new order below its dispatched_at is stale; below c1's last report too
+            self.assertEqual(err(s.report, "c1", rep("picked_up", c, 2999)), (409, "stale_time"))
+            self.assertEqual(err(s.report, "c1", rep("picked_up", c, 999)), (409, "stale_time"))
+            self.assertEqual(s.orders[c]["status"], "dispatched")
+
+    def test_dispatched_at_stale_precedes_not_ready_and_wrong_state(self):
+        s = mk((("c1", (0, 0), 1),))
+        with fake_policy(greedy):
+            a, _ = place(s, 500)           # ready 1100, dispatched 500
+            s.tick({"at": 4000})
+        # at 400 < dispatched_at 500: stale (not not_ready)
+        self.assertEqual(err(s.report, "c1", rep("picked_up", a, 400)), (409, "stale_time"))
+        # at 500..1099: dispatched ok, but not ready
+        self.assertEqual(err(s.report, "c1", rep("picked_up", a, 500)), (409, "not_ready"))
+        self.assertEqual(err(s.report, "c1", rep("picked_up", a, 1099)), (409, "not_ready"))
+        with fake_policy(greedy):
+            st, _, _ = s.report("c1", rep("picked_up", a, 1100))
+        self.assertEqual(st, 200)
+
+    def test_dispatched_at_rule_is_for_picked_up_only(self):
+        s = mk((("c1", (0, 0), 1),))
+        with fake_policy(greedy):
+            a, _ = place(s, 500)
+            s.tick({"at": 4000})
+        # a delivered report before pickup: wrong_state, whatever its at (the stale rule does not apply)
+        self.assertEqual(err(s.report, "c1", rep("delivered", a, 400)), (409, "wrong_state"))
+
+    def test_stale_precedes_wrong_order(self):
+        s, a, b = self.setup()
+        with fake_policy(greedy):
+            s.report("c1", rep("picked_up", a, 900))
+        self.assertEqual(err(s.report, "c1", rep("picked_up", "ord-nope", 800)), (409, "stale_time"))
+        self.assertEqual(err(s.report, "c1", rep("picked_up", "ord-nope", 900)), (409, "wrong_order"))
+
+    def test_other_courier_does_not_make_stale(self):
+        s, a, b = self.setup()
+        # c2 reported at 3000; c1 has no report: 800 is not stale for c1, though below the highest at
+        with fake_policy(greedy):
+            self.assertEqual(s.report("c1", rep("picked_up", a, 800))[0], 200)
+
+    def test_refused_late_report_changes_nothing(self):
+        s, a, b = self.setup()
+        before = s.to_doc()
+        with fake_policy(greedy):
+            self.assertEqual(err(s.report, "c1", rep("picked_up", a, 99)), (409, "stale_time"))
+            self.assertEqual(err(s.report, "c1", rep("picked_up", a, 699)), (409, "not_ready"))
+        self.assertEqual(s.to_doc(), before)
+
+    def test_ordinary_report_raises_highest_at(self):
+        s, a, b = self.setup()
+        with fake_policy(greedy):
+            s.report("c1", rep("picked_up", a, 3500))
+        self.assertEqual(s.max_at, 3500)
+        self.assertEqual(s.couriers["c1"]["last_report_at"], 3500)
+
+    def test_place_and_tick_still_stale_below_highest(self):
+        s, a, b = self.setup()
+        with fake_policy(greedy):
+            self.assertEqual(err(s.place_order, "u1", order_body(2999)), (409, "stale_time"))
+            self.assertEqual(err(s.tick, {"at": 2999}), (409, "stale_time"))
+            s.report("c1", rep("picked_up", a, 800))   # late report does not lower it
+            self.assertEqual(err(s.tick, {"at": 2999}), (409, "stale_time"))
+            self.assertEqual(s.tick({"at": 3000})[0], 200)
+
+    def test_value_follows_delivered_at_after_undelivered(self):
+        s, a, b = self.setup()
+        with fake_policy(greedy):
+            s.report("c1", rep("picked_up", a, 800))
+            promised = s.orders[a]["promised_by"]
+            s.tick({"at": promised + 1801 + 3000})
+        v_undelivered = s.summary()[1]["value"]
+        self.assertEqual(v_undelivered, -(10000 // 2) * 2)  # both orders undelivered and over 1800 s late
+        with fake_policy(greedy):
+            s.report("c1", rep("delivered", a, promised - 10))  # on time at its own at
+        self.assertEqual(s.summary()[1]["value"], 10000 - 5000)  # a counts in full, b is still undelivered
+        self.assertEqual(s.orders[a]["delivered_at"], promised - 10)
+
+    def test_ledger_in_acceptance_order(self):
+        s, a, b = self.setup()
+        with fake_policy(greedy):
+            s.report("c2", rep("delivered", b, 3100))
+            s.report("c1", rep("picked_up", a, 800))
+            s.report("c1", rep("delivered", a, 900))   # delivered earlier in time, accepted later
+        self.assertEqual([e["order_id"] for e in s.ledger({"limit": 10})[1]["entries"]], [b, a])
+
+    def test_late_report_pay_unchanged(self):
+        s, a, b = self.setup()
+        with fake_policy(greedy):
+            s.report("c1", rep("picked_up", a, 800))
+            s.report("c1", rep("delivered", a, 900))
+        e = [x for x in s.ledger({"limit": 10})[1]["entries"] if x["order_id"] == a][0]
+        self.assertEqual(e["courier"], 600 + 10 * 20)
+
+    def test_decisions_made_at_highest_at(self):
+        s, a, b = self.setup()
+        seen = []
+
+        def pol(v, e, d):
+            seen.append((v["at"], v["max_at"], e["at"], v["couriers"]["c1"]["leave_at"]))
+            return greedy(v, e, d)
+
+        with fake_policy(pol):
+            s.report("c1", rep("picked_up", a, 800))
+        self.assertEqual(seen, [(3000, 3000, 800, 3000)])
+
+    def test_dispatch_after_late_report_uses_highest_at_for_shift(self):
+        # c1's shift ends at 1000: a late report at 900 still dispatches nothing to it at 3000
+        s, a, b = self.setup(shifts={"c1": {"start": 0, "end": 1000}})
+        with fake_policy(greedy):
+            c, _ = place(s, 3000)
+            s.report("c1", rep("picked_up", a, 800))
+            st, body, _ = s.report("c1", rep("delivered", a, 900))
+        self.assertEqual(body["dispatches"], [])
+        self.assertEqual(s.orders[c]["status"], "placed")
+
+    def test_route_empty_after_late_delivery_has_no_leave(self):
+        s, a, b = self.setup()
+        with fake_policy(scripted(dispatches=[])):
+            s.report("c1", rep("picked_up", a, 800))
+            s.report("c1", rep("delivered", a, 900))
+        self.assertIsNone(s.couriers["c1"]["leave_at"])
+
+    def test_replay_of_late_report_delta(self):
+        s, a, b = self.setup()
+        with fake_policy(greedy):
+            _, _, d1 = s.report("c1", rep("picked_up", a, 800))
+            _, _, d2 = s.report("c1", rep("delivered", a, 900))
+        i = mk((("c1", (0, 0), 1), ("c2", (0, 0), 1)))
+        with fake_policy(greedy):
+            place(i, 100)
+            place(i, 150)
+            i.report("c2", rep("picked_up", b, 3000))
+        # replay: the deltas, applied to a copy of the state before them
+        j = State.from_doc(copy.deepcopy(self.setup()[0].to_doc()))
+        j.apply_delta(copy.deepcopy(d1))
+        j.apply_delta(copy.deepcopy(d2))
+        self.assertEqual(j.to_doc(), s.to_doc())
+
+
+class ViewV3(unittest.TestCase):
+    def test_view_fields(self):
+        s = mk((("c1", (0, 0), 1), ("c2", (0, 0), 1)), traffic=T3, shifts={"c1": {"start": 10, "end": 90000}})
+        got = []
+
+        def pol(v, e, d):
+            got.append(copy.deepcopy((v, e)))
+            return greedy(v, e, d)
+
+        with fake_policy(pol):
+            a, _ = place(s, 100, scheduled_for=900)
+            s.report("c1", rep("picked_up", a, 1000))
+        v, e = got[0]
+        self.assertEqual(v["traffic"], T3)
+        self.assertEqual(v["couriers"]["c1"]["shift"], {"start": 10, "end": 90000})
+        self.assertIsNone(v["couriers"]["c2"]["shift"])
+        self.assertIsNone(v["couriers"]["c1"]["last_report_at"])
+        self.assertEqual(e["order"]["scheduled_for"], 900)
+        v, e = got[1]
+        self.assertEqual(v["orders"][a]["scheduled_for"], 900)
+        self.assertEqual(v["couriers"]["c1"]["last_report_at"], 1000)  # the report is already accepted
+
+
+class Eta(unittest.TestCase):
+    def test_rendered_everywhere_and_null_otherwise(self):
+        s = mk((("c1", (0, 0), 1),))
+        with fake_policy(scripted(dispatches=lambda v, e: [["c1", e["order"]["order_id"]]] if e["kind"] == "order"
+                                  and not v["orders"] else [])):
+            a, body = place(s, 100)
+            b, body2 = place(s, 110)   # pending behind it
+        self.assertEqual(body["order"]["eta"], 700 + 20 * 20)    # wait for ready 700, then 20 blocks
+        self.assertIsNone(body2["order"]["eta"])
+        self.assertEqual(s.get_order(a)[1]["eta"], 700 + 400)
+        self.assertIsNone(s.get_order(b)[1]["eta"])
+        lst = s.list_orders({"limit": 10})[1]["orders"]
+        self.assertEqual([o["eta"] for o in lst], [1100, None])
+        # picked up, delivered
+        s.report("c1", rep("picked_up", a, 800))
+        self.assertEqual(s.get_order(a)[1]["eta"], 800 + 400)
+        s.report("c1", rep("delivered", a, 1200))
+        self.assertIsNone(s.get_order(a)[1]["eta"])
+
+    def test_eta_not_before_highest_at(self):
+        s = mk((("c1", (0, 0), 1), ("c2", (0, 0), 1)))
+        with fake_policy(greedy):
+            a, _ = place(s, 100)
+            s.tick({"at": 9000})
+        # the unreported pickup is made no earlier than 9000, the dropoff 20 blocks (400 s) later
+        self.assertEqual(s.get_order(a)[1]["eta"], 9000 + 400)
+
+
 class DocV3(unittest.TestCase):
     def build(self):
         s = mk((("c1", (0, 0), 2), ("c2", (5, 5), 1)), traffic=T3,
@@ -332,6 +586,130 @@ class DocV3(unittest.TestCase):
         self.rejects(lambda d: d["orders"][1].__setitem__("scheduled_for", "3000"))
         self.rejects(lambda d: d["orders"][0].__setitem__("promised_by", d["orders"][0]["promised_by"] + 1))
         self.rejects(lambda d: d["orders"][1].__setitem__("promised_by", d["orders"][1]["promised_by"] - 400))
+
+
+def run_day3(seed, couriers=6, orders=70):
+    """A day with traffic, shifts, scheduled orders and late reports (the courier app's reports reach the
+    service after other events). Checks per response; returns the state and every delta."""
+    rnd = random.Random(seed)
+    cs = tuple(("c%d" % i, (rnd.randrange(0, 60), rnd.randrange(0, 60)), rnd.randint(1, 3)) for i in range(couriers))
+    shifts = {}
+    for cid, _, _ in cs:
+        if rnd.random() < 0.6:
+            a = rnd.randrange(0, 6000)
+            shifts[cid] = {"start": a, "end": a + rnd.randrange(3000, 30000)}
+    table, f = [{"from": 0, "seconds_per_block": rnd.choice([10, 20, 40])}], 0
+    for _ in range(rnd.randrange(0, 5)):
+        f += rnd.randrange(500, 8000)
+        table.append({"from": f, "seconds_per_block": rnd.choice([5, 10, 20, 60, 120])})
+    s = mk(cs, rests={"r1": (10, 12), "r2": (50, 40), "r3": (30, 30)}, traffic=table, shifts=shifts)
+    heap, deltas, seq, waiting = [], [], 0, {}
+    for i in range(orders):
+        heapq.heappush(heap, (rnd.randrange(0, 12000), 1, i, "order", None))
+    for t in range(0, 40000, 90):
+        heapq.heappush(heap, (t, 2, t, "tick", None))
+    late_seen = [0]
+
+    def policy(view, event, deadline):
+        pend = list(view["pending"]) + ([event["order"]["order_id"]] if event["kind"] == "order" else [])
+        room = {cid: c["capacity"] - len(c["order_ids"]) for cid, c in view["couriers"].items()}
+        ds = []
+        for oid in pend:
+            cands = [cid for cid in sorted(room) if room[cid] > 0]
+            if cands:
+                cid = rnd.choice(cands)  # sometimes off shift: the guard must refuse it
+                room[cid] -= 1
+                ds.append([cid, oid])
+        return {"accept": rnd.random() < 0.95, "plans": {}, "dispatches": ds, "routes": {}}
+
+    with mock.patch.object(domain, "_select", lambda: ("optx", types.SimpleNamespace(decide=policy))):
+        while heap:
+            key, _, _, kind, arg = heapq.heappop(heap)
+            before = {cid: (list(c["route"]), list(c["order_ids"])) for cid, c in s.couriers.items()}
+            highest, own = s.max_at, None
+            lasts = {cid: c["last_report_at"] for cid, c in s.couriers.items()}
+            try:
+                if kind == "order":
+                    oc = rnd.choice(["r1", "r2", "r3"])
+                    sf = key + 600 + rnd.randrange(0, 4000) if rnd.random() < 0.3 else None
+                    st, body, delta = s.place_order("u1", order_body(
+                        key, rid=oc, price=rnd.randrange(1000, 20000), drop=(rnd.randrange(80), rnd.randrange(80)),
+                        scheduled_for=sf))
+                    o = body["order"]
+                    ready = sf if sf is not None else key + 600
+                    assert (o["scheduled_for"], o["ready_at"]) == (sf, ready)
+                    r = s.restaurants[oc]
+                    assert o["promised_by"] == ready + traffic.travel(r, o["dropoff"], ready, table) + 900
+                elif kind == "tick":
+                    st, body, delta = s.tick({"at": key})
+                else:
+                    cid, ev, oid, at = arg
+                    own = cid
+                    waiting.pop(cid, None)
+                    late_seen[0] += at < s.max_at
+                    st, body, delta = s.report(cid, rep(ev, oid, at))  # a report is never refused here
+                    assert s.orders[oid]["picked_up_at" if ev == "picked_up" else "delivered_at"] == at
+                    assert s.couriers[cid]["last_report_at"] == at
+            except ApiError as e:
+                assert kind == "order" and e.code in ("no_capacity", "stale_time"), (kind, e.code)
+                continue
+            deltas.append(delta)
+            check_response(s, body, before, own)
+            assert s.max_at == max(highest, key if kind != "report" else arg[3]), "highest at"
+            for cid, c in s.couriers.items():
+                assert lasts[cid] is None or c["last_report_at"] >= lasts[cid]
+            for d in body["dispatches"]:
+                o = s.orders[d["order_id"]]
+                assert o["dispatched_at"] == s.max_at
+                assert domain._on_shift(s.couriers[d["courier_id"]], s.max_at), "on shift"
+            for cid, c in s.couriers.items():
+                if c["route"]:
+                    assert c["leave_at"] is not None and c["leave_at"] <= s.max_at
+            for o in s.list_orders({"limit": 200})[1]["orders"]:
+                if o["status"] in ("dispatched", "picked_up"):
+                    assert o["eta"] is not None and o["eta"] >= s.max_at, o
+                else:
+                    assert o["eta"] is None
+            # the courier apps: arrive per the traffic at departure; the report reaches us after `lag` more
+            for cid, c in s.couriers.items():
+                if c["route"] and cid not in waiting:
+                    stop = c["route"][0]
+                    o = s.orders[stop["order_id"]]
+                    r = s.restaurants[o["restaurant_id"]]
+                    loc = {"x": r["x"], "y": r["y"]} if stop["action"] == "pickup" else o["dropoff"]
+                    arrive = c["leave_at"] + traffic.travel(c["location"], loc, c["leave_at"], table)
+                    if stop["action"] == "pickup":
+                        arrive = max(arrive, o["ready_at"])
+                    waiting[cid] = (stop["order_id"], stop["action"])
+                    lag = rnd.choice([0, 0, 50, 400, 2500])
+                    heapq.heappush(heap, (max(arrive, key) + lag, 0, seq, "report", (
+                        cid, "picked_up" if stop["action"] == "pickup" else "delivered", stop["order_id"], arrive)))
+                    seq += 1
+    return s, deltas, late_seen[0]
+
+
+class Day3(unittest.TestCase):
+    def test_days_replay_roundtrip_and_late(self):
+        late = 0
+        for seed in range(1, 9):
+            s, deltas, n = run_day3(seed)
+            late += n
+            i = State.from_doc(copy.deepcopy(_empty_like(s)))
+            for d in deltas:
+                i.apply_delta(copy.deepcopy(d))
+            self.assertEqual(i.to_doc(), s.to_doc(), seed)
+            self.assertEqual(State.from_doc(copy.deepcopy(s.to_doc())).to_doc(), s.to_doc(), seed)
+            self.assertGreater(sum(1 for o in s.orders.values() if o["status"] == "delivered"), 0, seed)
+        self.assertGreater(late, 0, "no late report was exercised")
+
+
+def _empty_like(s):
+    """The state document of a fresh reset with the same restaurants, couriers (shift too), customers, traffic."""
+    doc = s.to_doc()
+    doc["orders"], doc["ledger"], doc["plans"], doc["max_at"], doc["next_seq"] = [], [], {}, 0, 1
+    for c in doc["couriers"].values():
+        c["order_ids"], c["route"], c["leave_at"], c["delivered_count"], c["last_report_at"] = [], [], None, 0, None
+    return doc
 
 
 if __name__ == "__main__":
