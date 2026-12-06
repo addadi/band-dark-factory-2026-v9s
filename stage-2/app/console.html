@@ -292,7 +292,7 @@ li.order .meta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
       cr.setAttribute("data-testid", "order-" + o.order_id + "-courier");
       cr.title = o.courier_id ? "courier " + o.courier_id : "no courier yet";
       li.appendChild(cr);
-      li.appendChild(el("span", "meta mono", "price " + o.price + " · placed " + o.placed_at + " · promised by " + o.promised_by));
+      li.appendChild(el("span", "meta mono", "price " + shekel(o.price) + " · placed " + clock(o.placed_at) + " · promised by " + clock(o.promised_by)));
       ul.appendChild(li);
     });
     $("orders-empty").hidden = res.orders.length > 0;
