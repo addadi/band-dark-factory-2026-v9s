@@ -68,3 +68,6 @@ Every response ≤ 500 ms in the container at 200 couriers / 5,000 orders, inclu
 
 ## Freeze 17:26 (T+31)
 All slices passed (B1–B3, A1–A3, O1 at 2687426, verdict a001aa1). O-ship: optd named (5987d5e), reviewed by Builder A (no blocking findings), run by the Tester's suite (stage-3/app as of 5987d5e selects optd), proven by the Evaluator's same-revision container pair af174b5 (full 5000/200/300 seed 11: base 24,199,851, optd 27,750,564, score 0.1831, 0 broken, slowest 136.0 / 119.5 ms). optd ships under the Optimizer's rule. Commits to stage-3/ from now only answer a FIX; the Evaluator stops batches; the lock goes to the Auditor.
+
+## Accepted 2026-12-06T17:46:28+02:00 (T+51)
+Auditor VERDICT PASS cd6ea071b9e4e95ff601f04e6fd94fe7b16255f4 (7b3b3a1). Clock: 16:55:11 → 17:46:28.
