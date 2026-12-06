@@ -63,6 +63,40 @@ def monitor(method, path, status, j, rh):
     if j.get("courier_id") and "delivered_count" in j and (j["status"] == "idle") != (j["order_id"] is None):
         v("courier status vs order_id %s" % j)
 
+# --- replay of every response in the order the client saw them (RULING R1-8, §1.1-1.3):
+# a dispatch may not name an order already dispatched, nor a courier whose previously dispatched order has no accepted delivered report yet.
+_RP = {"orders": set(), "courier": {}, "keys": set()}
+_RL = threading.Lock()
+
+def replay(method, path, status, j, req, h):
+    if method == "POST" and path == "/_test/reset":
+        with _RL: _RP["orders"].clear(); _RP["courier"].clear(); _RP["keys"].clear()
+        return
+    if method == "POST" and path == "/_test/import" and status == 204:
+        with _RL: _RP["orders"].clear(); _RP["courier"].clear(); _RP["keys"].clear()
+        return
+    if status not in (200, 201) or not isinstance(j, dict) or "dispatches" not in j or method != "POST":
+        return
+    if isinstance(req, (bytes, str)):
+        try: req = json.loads(req)
+        except Exception: req = None
+    key = (h.get("Authorization"), h.get("Idempotency-Key"), json.dumps(req, sort_keys=True))
+    with _RL:
+        if key in _RP["keys"]:
+            return                      # a repeat returns the first response again (§10): not a new dispatch
+        _RP["keys"].add(key)
+        if path.endswith("/reports") and isinstance(req, dict) and req.get("event") == "delivered":
+            cid = path.split("/")[2]
+            if _RP["courier"].get(cid) == req.get("order_id"):
+                del _RP["courier"][cid]
+        for d in j["dispatches"]:
+            c, o = d.get("courier_id"), d.get("order_id")
+            if o in _RP["orders"]:
+                VIOL.append("§1.1 dispatch of an order already dispatched: %s" % d)
+            if c in _RP["courier"]:
+                VIOL.append("§1.2/§1.3 dispatch names courier %s whose previous order %s has no accepted delivered report yet: %s" % (c, _RP["courier"][c], d))
+            _RP["orders"].add(o); _RP["courier"][c] = o
+
 def money(price, rx, ry, dx, dy):
     r = price * 70 // 100
     c = min(600 + 10 * (abs(rx - dx) + abs(ry - dy)), price - r)
@@ -140,6 +174,7 @@ def call(method, path, body=None, token=None, headers=None, raw=None, timeout=12
         if txt and r.status != 204:
             VIOL.append("%s %s -> %s non-JSON body %r" % (method, path, r.status, txt[:80]))
     monitor(method, path, r.status, j, rh)
+    replay(method, path, r.status, j, body if body is not None else raw, h)
     return r.status, j, rh, el
 
 OPS = "ops-tok"

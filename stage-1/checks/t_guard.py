@@ -55,3 +55,30 @@ def _():
         return          # service dispatched anyway
     t = tick(o["promised_by"] + 60)
     need(any(d["order_id"] == o["order_id"] for d in t[1]["dispatches"]), "an idle courier and an order past promised_by: tick must dispatch it: %s" % (t[1],))
+
+@check("R1.guard-bad-replay-burst", "§1.1-1.3 (R1-8) replay every response in order: a dispatch never names an order already dispatched or a courier whose previous order has no accepted delivered report yet (50-order burst + ticks, then deliveries)")
+def _():
+    need_mode("bad")
+    reset(ncouriers=6)
+    oids = []
+    for i in range(50):
+        r = place(500 + i // 10, rid="r%d" % (1 + i % 3), drop=(11 + i % 5, 12 + i % 3), cust=1 + i % 2)
+        need(r[0] in (201, 409), r[1])
+    for t in (600, 660, 720):
+        need(tick(t)[0] == 200, "tick")
+    # deliver whatever got dispatched, then keep ticking: every dispatch is replayed by lib.replay (violations fail the check)
+    at = 800
+    for _round in range(6):
+        busy = [(i, get_courier(i)[1]) for i in range(1, 7)]
+        for i, c in busy:
+            if c["status"] == "to_pickup":
+                o = get_order(c["order_id"])[1]
+                at = max(at, o["ready_at"])
+                need(report(i, "picked_up", c["order_id"], at)[0] == 200, "pickup")
+        for i, c in busy:
+            c2 = get_courier(i)[1]
+            if c2["status"] == "to_dropoff":
+                at += 30
+                need(report(i, "delivered", c2["order_id"], at)[0] == 200, "delivered")
+        at += 60
+        need(tick(at)[0] == 200, "tick")
