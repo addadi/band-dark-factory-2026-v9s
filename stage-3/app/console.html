@@ -87,6 +87,9 @@ li.order .meta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
 .pips { display: inline-flex; gap: 3px; }
 .pips .pip { display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1.5px solid var(--ink); }
 .pips .pip.on { background: var(--ink); }
+.shift { font: 13px var(--mono); color: var(--ink); }
+.shift::before { content: "shift "; color: var(--muted); font-family: var(--ui); }
+.shift:empty::before { content: "shift: all day"; font-style: italic; }
 .cour { font: 600 15px var(--mono); justify-self: end; }
 .cour:empty::before { content: "\2014"; color: var(--muted); font-weight: 400; }
 
@@ -116,6 +119,7 @@ li.order .meta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
   .num { font-size: 19px; }
   li.courier { grid-template-columns: 1fr auto; }
   li.courier .load { grid-column: 1 / -1; }
+  li.courier .shift { grid-column: 1 / -1; }
   li.order { grid-template-columns: auto 1fr auto; gap: 6px 12px; }
   li.order .badge { grid-column: 3; grid-row: 1; justify-self: end; }
   li.order .cour { grid-column: 1; grid-row: 2; justify-self: start; }
@@ -266,6 +270,9 @@ li.order .meta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
       lt.setAttribute("data-testid", "courier-" + c.courier_id + "-load");
       load.appendChild(lt);
       li.appendChild(load);
+      var sh = el("span", "shift", c.shift ? c.shift.start + "-" + c.shift.end : "");
+      sh.setAttribute("data-testid", "courier-" + c.courier_id + "-shift");
+      li.appendChild(sh);
       var route = el("div", "route");
       route.setAttribute("data-testid", "courier-" + c.courier_id + "-route");
       (c.route || []).forEach(function (stop, k) {

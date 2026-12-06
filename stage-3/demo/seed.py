@@ -36,8 +36,10 @@ def near(p, d):
 
 
 COUR = {"c%02d" % i: {"cap": [1, 2, 2, 3, 4][i % 5], "loc": near(rnd.choice(list(REST.values())), 30)} for i in range(1, 9)}
+SHIFT = {"c03": {"start": 3600, "end": 28800}, "c05": {"start": 0, "end": 5400}, "c06": {"start": 600, "end": 28800}}
 body = {"restaurants": [{"restaurant_id": r, "location": {"x": x, "y": y}, "prep_seconds": 420} for r, (x, y) in REST.items()],
-        "couriers": [{"courier_id": c, "location": {"x": v["loc"][0], "y": v["loc"][1]}, "token": "demo-" + c, "capacity": v["cap"]}
+        "couriers": [{"courier_id": c, "location": {"x": v["loc"][0], "y": v["loc"][1]}, "token": "demo-" + c, "capacity": v["cap"],
+                      **({"shift": SHIFT[c]} if c in SHIFT else {})}
                      for c, v in COUR.items()],
         "customers": [{"customer_id": "u1", "token": "demo-u1"}], "ops_token": "demo-ops"}
 assert call("POST", "/_test/reset", body)[0] == 204

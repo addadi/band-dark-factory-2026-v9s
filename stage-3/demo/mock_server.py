@@ -24,7 +24,8 @@ def build(empty):
     for i in range(1, 13):
         cap = rnd.choice([1, 2, 2, 3, 4])
         couriers.append({"courier_id": "c%02d" % i, "status": "idle", "location": {"x": rnd.randrange(400), "y": rnd.randrange(400)},
-                         "order_id": None, "delivered_count": rnd.randrange(0, 9), "capacity": cap, "order_ids": [], "route": []})
+                         "order_id": None, "delivered_count": rnd.randrange(0, 9), "capacity": cap, "order_ids": [], "route": [],
+                         "shift": {"start": 3600, "end": 28800} if i == 3 else ({"start": 0, "end": 5400} if i == 5 else None)})
     statuses = ["delivered"] * 22 + ["picked_up"] * 8 + ["dispatched"] * 12 + ["placed"] * 18
     for n, st in enumerate(statuses, start=1):
         oid = "ord-%07d" % n

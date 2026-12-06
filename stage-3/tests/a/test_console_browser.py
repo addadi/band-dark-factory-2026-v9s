@@ -53,6 +53,9 @@ class Console(unittest.TestCase):
                          "pickup ord-0000031 > pickup ord-0000032 > dropoff ord-0000031 > dropoff ord-0000032")
         self.assertEqual(page.inner_text('[data-testid="courier-c02-route"]'), "")
         self.assertEqual(page.inner_text('[data-testid="courier-c03-load"]'), "2/4")
+        for cid, want in (("c03", "3600-28800"), ("c05", "0-5400"), ("c02", ""), ("c12", "")):
+            self.assertEqual(page.inner_text('[data-testid="courier-%s-shift"]' % cid), want, cid)
+            self.assertEqual(page.text_content('[data-testid="courier-%s-shift"]' % cid), want, cid)
         self.assertEqual(page.inner_text('[data-testid="summary-value"]'), "21877340")
         self.assertEqual(page.inner_text('[data-testid="order-ord-0000040-courier"]'), "")
         self.assertEqual(page.eval_on_selector_all('[data-testid="orders"] > *', "e => e.length"), 50)
