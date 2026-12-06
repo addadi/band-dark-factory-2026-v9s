@@ -190,3 +190,45 @@ def _():
     ods = call("GET", "/orders", token=OPS)[1]["orders"]
     cs = [o["courier_id"] for o in ods if o["courier_id"]]
     need(len(cs) == len(set(cs)), "a courier carries one order: %s" % cs)
+
+def far_world():
+    b = reset_body(ncouriers=1)
+    b["couriers"][0]["location"] = {"x": 399, "y": 399}      # 15,500+ s from r1: any order at r1 is undeliverable on time
+    need(call("POST", "/_test/reset", b)[0] == 204, "reset")
+
+@check("R6.no-capacity-refusal", "§6 Refused: 409 no_capacity, nothing is created, the clock does not rise (only the starting policy's reading: an undeliverable order is refused; if accepted this check notes nothing)")
+def _():
+    far_world()
+    ob = {"restaurant_id": "r1", "dropoff": {"x": 11, "y": 12}, "price": 2000, "at": 500}
+    r = call("POST", "/orders", ob, utok(1), headers=K("nc1"))
+    if r[0] == 201:
+        return   # service chose to accept; its own decision
+    err(r, 409, "no_capacity")
+    need(count_orders() == 0, "refusal created an order")
+    s = call("GET", "/summary", token=OPS)[1]
+    need(s["accepted"] == 0 and s["at"] == 0 and s["value"] == 0, "refusal changes nothing: %s" % s)
+    need(tick(100)[0] == 200, "clock did not rise with a 409 (tick at 100 < 500 is still valid)")
+
+@check("R10.repeat-of-no-capacity", "§10 That includes a first response that was a refusal (409 no_capacity)")
+def _():
+    far_world()
+    ob = {"restaurant_id": "r1", "dropoff": {"x": 11, "y": 12}, "price": 2000, "at": 500}
+    r = call("POST", "/orders", ob, utok(1), headers=K("nc2"))
+    if r[0] == 201:
+        return
+    err(r, 409, "no_capacity")
+    r2 = call("POST", "/orders", ob, utok(1), headers=K("nc2"))
+    need(r2[0] == 409 and r2[1] == r[1], "repeat of a refusal must return it again: %s %s" % (r2[0], r2[1]))
+    need(tick(900)[0] == 200, "tick")
+    r3 = call("POST", "/orders", ob, utok(1), headers=K("nc2"))      # stale at, but a repeat is recognised first
+    need(r3[0] == 409 and r3[1] == r[1], "repeat after the clock moved: %s %s" % (r3[0], r3[1]))
+    err(call("POST", "/orders", dict(ob, price=2001), utok(1), headers=K("nc2")), 409, "idempotency_key_reuse")
+    need(count_orders() == 0, "no order created by repeats")
+
+@check("R4.reset-clears-keys", "§4 reset replaces all state, including completed responses of §10: a key used before the reset is new after it")
+def _():
+    reset()
+    need(call("POST", "/ticks", {"at": 500}, OPS, headers=K("rk"))[0] == 200, "first")
+    reset()
+    r = call("POST", "/ticks", {"at": 20}, OPS, headers=K("rk"))
+    need(r[0] == 200, "after reset the old key is free (got %s %s)" % (r[0], r[1]))
