@@ -39,3 +39,6 @@ Run: `stage-1/checks/guard/run-guard.sh <planted copy> <port>` (modes bad, hold)
 | F13 dispatch guard accepts non-idle courier | **SURVIVED**: bad 2/2, hold 2/2 pass, with 2890 illegal dispatches offered. Same fault + same test-only policy copied into my scratch and exercised with Auditor probes: 11 failures (`courier idle at dispatch`, `conc no dup courier dispatch`: courier c1 named in 49 of 50 dispatches) — the behaviour is reachable, the Tester assertion does not see it |
 | F07b overdue guard off | detected: `R1.guard-hold-1.4` |
 | F07 overdue guard `<` instead of `<=` | survived — no explicit clause broken (§1.4 says "past promised_by"; equality is R1-1's extra margin) → note only, not a blocker |
+
+## F13 closed (suite 6247c1d972d0982ace0cbc3e675413d9727c5c98, product tree at f04bcc7)
+Re-planted by the Auditor on a fresh archive of main f04bcc7 and run with `stage-1/checks/guard/run-guard.sh`: bad mode R1.guard-bad-1.1-1.3, R1.guard-bad-no-double-dispatch-direct, R1.guard-bad-replay-burst all FAIL (0/3); hold R1.guard-hold-1.4 also FAIL. F13 → **detected**. Final catch rate: 20 / 21 planted (the one survivor, F07 `<` vs `<=`, breaks no explicit clause — note only).
