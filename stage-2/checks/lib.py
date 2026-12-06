@@ -59,8 +59,8 @@ def monitor(method, path, status, j, rh):
         if status not in (200, 201):
             v("dispatches on non-2xx")
         cs = [x.get("courier_id") for x in d]; os_ = [x.get("order_id") for x in d]
-        if len(set(cs)) != len(cs) or len(set(os_)) != len(os_):
-            v("response names a courier or order twice: %s" % d)
+        if len(set(os_)) != len(os_):
+            v("response names an order twice: %s" % d)      # a courier may now be named in several dispatches (capacity)
         for x in d:
             if set(x) != {"courier_id", "order_id"}:
                 v("dispatch keys %s" % x)
