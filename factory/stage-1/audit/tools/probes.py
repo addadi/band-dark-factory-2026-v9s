@@ -52,8 +52,8 @@ def check(name, cond, detail=""):
     if cond:
         PASSES[0] += 1
     else:
-        FAILS.append(f"{name} :: {detail}")
-        print("FAIL", name, detail, flush=True)
+        FAILS.append(f"{name} :: {str(detail)[:300]}")
+        print("FAIL", name, str(detail)[:300], flush=True)
 
 
 def eq(name, got, want):
@@ -752,6 +752,8 @@ def p_export_import():
     eq("import 204", s, 204)
     eq("state restored", world(), w1)
     eq("idem restored", call("POST", "/orders", bd, U2, k), first)
+    s, doc_a = call("GET", "/_test/export")
+    eq("export stable", doc_a, doc)
     err("stale restored", place(U1, 0), 409, "stale_time")
     err("tokens restored", call("GET", "/orders", token="bad"), 401, "unauthenticated")
     eq("ops token restored", call("GET", "/orders", token=OPS)[0], 200)
@@ -768,9 +770,6 @@ def p_export_import():
             s, b = call("POST", "/_test/import", d3)
             check("import missing key " + kk, s == 422, s)
     eq("unchanged after invalid imports", world(), w1)
-    # round trip after: export again equals
-    s, doc2 = call("GET", "/_test/export")
-    eq("export stable", doc2, doc)
     # behaves as exporting one would: continue
     r = tick(o["ready_at"] + 1000)
     eq("tick after import", r[0], 200)
@@ -808,6 +807,9 @@ def build_restart_state():
     for i in range(5):
         rec("POST", "/orders", {"restaurant_id": "r2", "dropoff": {"x": 100 + i, "y": 90}, "price": 3000 + i, "at": at + i}, U2, "rs-o-" + K())
     rec("POST", "/ticks", {"at": at + 100}, OPS, "rs-t-" + K())
+    # stored refusals must survive the kill too
+    rec("POST", "/orders", {"restaurant_id": "r1", "dropoff": {"x": 30, "y": 18}, "price": 8400, "at": 5}, U1, "rs-stale-" + K())
+    rec("POST", "/couriers/c2/reports", {"event": "delivered", "order_id": "nope", "at": at + 200}, C2, "rs-wo-" + K())
     return calls
 
 

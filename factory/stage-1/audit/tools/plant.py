@@ -53,6 +53,21 @@ def run(rev, faults, extra_cmd=None):
             first = next((l for l in r.stdout.splitlines() if l.startswith(("FAIL", "CRASH"))), "")
             if r.returncode != 0:
                 out.append((f["id"], "DETECTED(auditor-probes)", first[:140])); continue
+            if f.get("restart"):
+                subprocess.run(["/usr/bin/python3.12", "-I", PROBES, "snap", f"http://127.0.0.1:{port}", d + "/snap.json"], capture_output=True)
+                srv.kill(); srv.wait()
+                srv = subprocess.Popen(["/usr/bin/python3.12", "-m", "app.main"], cwd=root, env=env,
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                for _ in range(60):
+                    try:
+                        urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1); break
+                    except Exception:
+                        time.sleep(0.2)
+                r = subprocess.run(["/usr/bin/python3.12", "-I", PROBES, "cmp", f"http://127.0.0.1:{port}", d + "/snap.json"],
+                                   capture_output=True, text=True, timeout=300)
+                if r.returncode != 0:
+                    first = next((l for l in r.stdout.splitlines() if l.startswith(("FAIL", "CRASH"))), "")
+                    out.append((f["id"], "DETECTED(auditor-restart)", first[:140])); continue
             if extra_cmd:
                 r2 = subprocess.run(extra_cmd.format(root=root, port=port), shell=True, capture_output=True, text=True, timeout=600)
                 if r2.returncode != 0:

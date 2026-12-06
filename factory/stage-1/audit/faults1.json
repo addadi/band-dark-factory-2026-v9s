@@ -1,0 +1,22 @@
+[
+{"id":"F01-idem-dup","desc":"repeat key not recognised","file":"app/server.py","old":"        if hit is not None:\n            if hit[0] != fp:","new":"        if False and hit is not None:\n            if hit[0] != fp:"},
+{"id":"F02-idem-scope","desc":"key not scoped to caller","file":"app/server.py","old":"        scope = (kind, cid)","new":"        scope = ('x', 'x')"},
+{"id":"F03-stale-le","desc":"stale uses <=","file":"app/domain.py","old":"        if at < self.max_at:","new":"        if at <= self.max_at:"},
+{"id":"F04-refusal-raises-max","desc":"no_capacity raises highest at","file":"app/domain.py","old":"        if dec.get(\"accept\") is not True:\n","new":"        if dec.get(\"accept\") is not True:\n            self.max_at = at\n"},
+{"id":"F05-courier-cap","desc":"courier cap removed","file":"app/money.py","old":"courier = min(600 + 10 * blocks, price - restaurant)","new":"courier = 600 + 10 * blocks"},
+{"id":"F05b-rest-round","desc":"restaurant share rounds up","file":"app/money.py","old":"restaurant = price * 70 // 100","new":"restaurant = (price * 70 + 99) // 100"},
+{"id":"F06-late-lt","desc":"late==1800 boundary","file":"app/money.py","old":"    if late <= LATE_LIMIT:","new":"    if late < LATE_LIMIT:"},
+{"id":"F06b-undeliv-ge","desc":"undelivered penalty at +1800","file":"app/domain.py","old":"self.max_at > o[\"promised_by\"] + money.LATE_LIMIT","new":"self.max_at >= o[\"promised_by\"] + money.LATE_LIMIT"},
+{"id":"F07-overdue-lt","desc":"overdue guard strict","file":"app/domain.py","old":"o[\"promised_by\"] <= at]","new":"o[\"promised_by\"] < at]"},
+{"id":"F07b-overdue-off","desc":"overdue guard off","file":"app/domain.py","old":"        if over:\n","new":"        if False:\n"},
+{"id":"F08-refusal-not-journaled","desc":"refusals not durable","restart":true,"file":"app/store.py","old":"\"idem\": idem_entry}","new":"\"idem\": (idem_entry if delta is not None else None)}"},
+{"id":"F09-wrong-order","desc":"wrong_order only when idle","file":"app/domain.py","old":"        if c[\"order_id\"] is None or c[\"order_id\"] != oid:","new":"        if c[\"order_id\"] is None:"},
+{"id":"F10-notready-le","desc":"not_ready at ==","file":"app/domain.py","old":"            if at < o[\"ready_at\"]:","new":"            if at <= o[\"ready_at\"]:"},
+{"id":"F11-foreign-order","desc":"other customer's order visible","file":"app/server.py","old":"or (kind == \"customer\" and st.order_owner(oid) != cid)","new":""},
+{"id":"F12-promised-600","desc":"promised buffer 600","file":"app/domain.py","old":"money.travel(rest, body[\"dropoff\"]) + 900","new":"money.travel(rest, body[\"dropoff\"]) + 600"},
+{"id":"F13-dispatch-guard","desc":"non-idle courier dispatchable","file":"app/domain.py","old":"                    and self.couriers[cid][\"status\"] == \"idle\" and oid in self.pending","new":"                    and oid in self.pending"},
+{"id":"F15-after-incl","desc":"after inclusive","file":"app/domain.py","old":"            start = idx[after] + 1","new":"            start = idx[after]"},
+{"id":"F15b-hasmore","desc":"has_more never true","file":"app/domain.py","old":"                more = True","new":"                more = False"},
+{"id":"F16-import-noidem","desc":"import drops idem","file":"app/server.py","old":"        self._replace(state, idem)\n        return 204, None\n\n    def _test_export","new":"        self._replace(state, {})\n        return 204, None\n\n    def _test_export"},
+{"id":"F17-dup-key-restart-ledger","desc":"delivered repeat double counts","file":"app/domain.py","old":"            c[\"delivered_count\"] += 1","new":"            c[\"delivered_count\"] += 2"}
+]
