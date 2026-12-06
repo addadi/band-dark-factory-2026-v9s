@@ -89,7 +89,7 @@ def monitor(method, path, status, j, rh):
 # --- replay of every response in the order the client saw them (RULING R1-8; stage 2: capacity, routes, on-its-way, report effects).
 # Tracks every courier's held orders and route from the responses alone and asserts §1.1-1.3 (capacity), the route rules and
 # the on-its-way rule on every response. Disabled after an import (state not seen) until the next reset; loose() for racing clients.
-_RP = {"cap": {}, "route": {}, "held": {}, "picked": set(), "disp": set(), "keys": set(), "enabled": False, "tok": {}}
+_RP = {"cap": {}, "route": {}, "held": {}, "picked": set(), "disp": set(), "keys": set(), "enabled": False, "tok": {}, "shift": {}, "maxat": 0}
 _RL = threading.Lock()
 
 class loose:
@@ -101,13 +101,15 @@ class loose:
 
 def _reset_replay(body):
     with _RL:
-        _RP.update(cap={}, route={}, held={}, picked=set(), disp=set(), keys=set(), enabled=False, tok={})
+        _RP.update(cap={}, route={}, held={}, picked=set(), disp=set(), keys=set(), enabled=False, tok={}, shift={}, maxat=0)
         if isinstance(body, dict) and isinstance(body.get("couriers"), list):
             ok = True
             for c in body["couriers"]:
                 if not isinstance(c, dict) or "courier_id" not in c: ok = False; continue
                 _RP["cap"][c["courier_id"]] = c.get("capacity", 1) if isinstance(c.get("capacity", 1), int) else 1
                 _RP["route"][c["courier_id"]] = []; _RP["held"][c["courier_id"]] = []
+                sh = c.get("shift")
+                _RP["shift"][c["courier_id"]] = (sh["start"], sh["end"]) if isinstance(sh, dict) and isinstance(sh.get("start"), int) and isinstance(sh.get("end"), int) else None
             _RP["enabled"] = ok
 
 def replay(method, path, status, j, req, h):
@@ -133,6 +135,9 @@ def replay(method, path, status, j, req, h):
         def v(m): VIOL.append("replay %s %s: %s" % (method, path, m))
         R, H, cap = _RP["route"], _RP["held"], _RP["cap"]
         own = None
+        rat = req.get("at") if isinstance(req, dict) and isinstance(req.get("at"), int) else None
+        if rat is not None and rat > _RP["maxat"]: _RP["maxat"] = rat
+        dat = _RP["maxat"]           # dispatches are made at the highest accepted at (R3-4: also in the response to a late report)
         if path.startswith("/couriers/") and path.endswith("/reports") and isinstance(req, dict):
             own = path.split("/")[2]
             if own in R:
@@ -151,6 +156,8 @@ def replay(method, path, status, j, req, h):
             if o in _RP["disp"] or o in names: v("§1.1 order dispatched twice: %s" % d)
             names.add(o)
             if c not in cap: v("dispatch names unknown courier %s" % c); continue
+            sh = _RP["shift"].get(c)
+            if sh and not (sh[0] <= dat < sh[1]): v("§Shifts dispatch names courier %s at %d, outside its shift %s-%s: %s" % (c, dat, sh[0], sh[1], d))
             if len(H[c]) >= cap[c]: v("§1.2/§1.3 dispatch names courier %s already holding %d of capacity %d: %s" % (c, len(H[c]), cap[c], d))
             _RP["disp"].add(o); H[c].append(o)
             R[c] = R[c] + [{"order_id": o, "action": "pickup"}, {"order_id": o, "action": "dropoff"}]
