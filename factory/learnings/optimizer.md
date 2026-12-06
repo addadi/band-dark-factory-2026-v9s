@@ -42,3 +42,5 @@
   mean with and without them.
 - The Evaluator kept running a superseded revision. Name the exact revision, its order of sizes and
   the deadline in one message, and resend when the candidate changes.
+- Carry-over to stage 3 (Builder A's review nit): optb.best_insertion, which optc uses, never checks
+  the deadline. Add a per-courier time.monotonic() check that raises Overrun as the first change.
