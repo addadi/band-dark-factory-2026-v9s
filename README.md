@@ -4,10 +4,9 @@ A seven-seat software factory in Band that built all four stages of the `dispatc
 backend) in one room, from one human message. Every line of product code, every test and every verdict in this
 repository came out of the room (`room.json`); the human's only input was the single dispatch.
 
-> **Status.** `room.json` here is the complete room (6,326 events, paged from the Band API with `--cursor` right after
-> the FINAL REPORT, unchanged). The console's "Download full session" file was not obtained, so its field names follow
-> the API (a bare list), not the console export (an object with `messages`); `harness check` reports exactly that one
-> problem. Presentation: `presentation-v9s.pdf`. Video: not yet recorded.
+> **Status.** `room.json` is the Band console's "Download full session" export of the room, unchanged (5,421 events, one human
+> message). The console export omits the room's `task` (task-list update) events; the 905 of those that the live API
+> paging also returned are not in it, every other event is. Presentation: `presentation-v9s.pdf`. Video: not yet recorded.
 
 ## Judges' five minutes
 

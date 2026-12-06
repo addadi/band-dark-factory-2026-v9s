@@ -3,8 +3,7 @@
 Numbers come from this run's `room.json`, git history, `factory/stage-N/` records and `usage.json`. Times are local
 (UTC+2).
 
-> `room.json` is the live room paged from the Band API at close, unchanged (see the last note of §6); the console
-> export was not obtained.
+> `room.json` is the Band console's full-session export, unchanged (see the last note of §6).
 
 ## 1. The band in one table
 
@@ -113,8 +112,9 @@ Nothing from these runs was fed back to the band.
   and its room message points to it.
 - **Dispatch timing.** The dispatch went out within a minute of room creation (room created 14:58:02, dispatch stored
   14:58:40), sooner than the planned one-minute settle; all participants were in the room first.
-- `room.json` in this repository is the live room paged from the Band API with `--cursor` after the FINAL REPORT (6,326
-  events, one human message), saved unchanged. The Band console's "Download full session" export was not obtained.
+- `room.json` in this repository is the Band console's "Download full session" export (5,421 events, one human message),
+  unchanged. It omits the room's `task` (task-list update) events; a complete paging of the live room through the Band API at
+  close returned 6,326 events, the same plus 905 such `task` events.
 
 ## 7. How we got here: runs and what each changed
 
