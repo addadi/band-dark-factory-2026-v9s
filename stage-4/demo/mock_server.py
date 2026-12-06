@@ -16,23 +16,29 @@ TOKEN = "demo-ops"
 STATE = {"offline": False}
 
 
+def placed_at_of(n):
+    return 600 + n * 90
+
+
 def build(empty):
     if empty:
-        return [], [], {"at": 0, "accepted": 0, "delivered": 0, "value": 0}
+        return [], [], {"at": 0, "accepted": 0, "cancelled": 0, "delivered": 0, "value": 0}
     rnd = random.Random(7)
     couriers, orders = [], []
     for i in range(1, 13):
         cap = rnd.choice([1, 2, 2, 3, 4])
         couriers.append({"courier_id": "c%02d" % i, "status": "idle", "location": {"x": rnd.randrange(400), "y": rnd.randrange(400)},
                          "order_id": None, "delivered_count": rnd.randrange(0, 9), "capacity": cap, "order_ids": [], "route": [],
-                         "shift": {"start": 3600, "end": 28800} if i == 3 else ({"start": 0, "end": 5400} if i == 5 else None)})
-    statuses = ["delivered"] * 22 + ["picked_up"] * 8 + ["dispatched"] * 12 + ["placed"] * 18
+                         "shift": {"start": 3600, "end": 28800} if i == 3 else ({"start": 0, "end": 5400} if i == 5 else None),
+                         "offline": i in (7, 11)})
+    statuses = ["delivered"] * 22 + ["picked_up"] * 8 + ["dispatched"] * 12 + ["placed"] * 18 + ["cancelled"] * 6
     for n, st in enumerate(statuses, start=1):
         oid = "ord-%07d" % n
         orders.append({"order_id": oid, "customer_id": "u%d" % (1 + n % 4), "restaurant_id": "r%d" % (1 + n % 5),
                        "dropoff": {"x": rnd.randrange(400), "y": rnd.randrange(400)}, "price": rnd.randrange(1000, 100000),
                        "status": st, "placed_at": 600 + n * 90, "ready_at": 1200 + n * 90, "promised_by": 2500 + n * 90,
-                       "courier_id": None, "dispatched_at": None, "picked_up_at": None, "delivered_at": None})
+                       "courier_id": None, "dispatched_at": None, "picked_up_at": None, "delivered_at": None,
+                       "cancelled_at": (placed_at_of(n) + 300) if st == "cancelled" else None})
     open_orders = [o for o in orders if o["status"] in ("dispatched", "picked_up")]
     free = list(couriers)
     rnd.shuffle(free)
@@ -53,10 +59,19 @@ def build(empty):
         c["route"] = stops
         c["status"] = "to_pickup" if stops[0]["action"] == "pickup" else "to_dropoff"
         c["order_id"] = stops[0]["order_id"]
+    for c in couriers:  # a two-restaurant order: its second pickup follows the first
+        if c["courier_id"] != "c03":
+            for k, stop in enumerate(c["route"]):
+                if stop["action"] == "pickup":
+                    c["route"].insert(k + 1, {"order_id": stop["order_id"], "action": "second_pickup"})
+                    break
+            else:
+                continue
+            break
     for o in orders:
         if o["status"] == "delivered":
             o["courier_id"] = "c%02d" % rnd.randint(1, 12)
-    summary = {"at": 9840, "accepted": len(orders), "delivered": 22, "value": 21877340}
+    summary = {"at": 9840, "accepted": len(orders), "cancelled": 6, "delivered": 22, "value": 21877340}
     return couriers, orders, summary
 
 

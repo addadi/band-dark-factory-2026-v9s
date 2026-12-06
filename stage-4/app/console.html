@@ -7,7 +7,7 @@
 <style>
 :root {
   --paper: #f6f5f1; --card: #ffffff; --ink: #16202a; --muted: #566170; --line: #d9d6cd;
-  --pickup: #9a4a06; --dropoff: #0a6259; --idle: #566170;
+  --pickup: #9a4a06; --cancel: #8f2a1d; --dropoff: #0a6259; --idle: #566170;
   --danger: #9b1c23; --danger-bg: #fbecec; --focus: #1a56c4; --stale-bg: #fff4d6; --stale: #7a4b00;
   --ui: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
@@ -55,7 +55,7 @@ main { max-width: 1400px; margin: 0 auto; padding: 16px; }
 .hint { color: var(--muted); margin: 8px 0 0; }
 
 /* day strip */
-.strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 12px 16px; min-width: 0; }
 .stat dt { font-size: 13px; color: var(--muted); margin: 0 0 4px; }
 .stat dd { margin: 0; }
@@ -83,6 +83,9 @@ li.order .meta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
 .badge.to_pickup, .badge.dispatched { color: var(--pickup); background: #fcf1e4; }
 .badge.to_dropoff, .badge.picked_up { color: var(--dropoff); background: #e5f3f1; }
 .badge.delivered { color: #fff; background: var(--ink); border-color: var(--ink); }
+.badge.cancelled { color: var(--cancel); background: #f6e7e4; text-decoration: line-through; }
+li.courier.offline { background: #efeee9; }
+li.courier.offline .id::after { content: " \00b7  offline"; font: 600 12px var(--ui); color: var(--cancel); text-transform: uppercase; letter-spacing: .04em; }
 .load { display: inline-flex; align-items: center; gap: 8px; }
 .pips { display: inline-flex; gap: 3px; }
 .pips .pip { display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1.5px solid var(--ink); }
@@ -98,8 +101,9 @@ li.order .meta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
 .route:empty::before { content: "no stops"; color: var(--muted); font-style: italic; font-family: var(--ui); }
 .route .stop { white-space: nowrap; }
 .route .stop::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
-.route .stop.pickup { color: var(--pickup); }
+.route .stop.pickup, .route .stop.second_pickup { color: var(--pickup); }
 .route .stop.pickup::before { background: var(--pickup); }
+.route .stop.second_pickup::before { background: var(--card); border: 2.5px solid var(--pickup); border-radius: 2px; }
 .route .stop.dropoff { color: var(--dropoff); }
 .route .stop.dropoff::before { border: 2.5px solid var(--dropoff); background: var(--card); }
 .route .sep { color: var(--muted); }
@@ -116,6 +120,7 @@ li.order .meta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
   input[type=password] { width: 100%; }
   .auth button { flex: 1 1 calc(50% - 4px); }
   .strip { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .strip .stat:last-child { grid-column: 1 / -1; }
   .num { font-size: 19px; }
   li.courier { grid-template-columns: 1fr auto; }
   li.courier .load { grid-column: 1 / -1; }
@@ -155,6 +160,7 @@ li.order .meta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
     <dl class="strip">
       <div class="stat"><dt>At (seconds)</dt><dd><span class="num" data-testid="summary-at" id="s-at"></span><span class="sub" id="s-clock"></span></dd></div>
       <div class="stat"><dt>Accepted</dt><dd><span class="num" data-testid="summary-accepted" id="s-acc"></span><span class="sub">orders placed</span></dd></div>
+      <div class="stat"><dt>Cancelled</dt><dd><span class="num" data-testid="summary-cancelled" id="s-can"></span><span class="sub">orders</span></dd></div>
       <div class="stat"><dt>Delivered</dt><dd><span class="num" data-testid="summary-delivered" id="s-del"></span><span class="sub">orders</span></dd></div>
       <div class="stat"><dt>Value (agorot)</dt><dd><span class="num" data-testid="summary-value" id="s-val"></span><span class="sub" id="s-shekel"></span></dd></div>
     </dl>
@@ -175,6 +181,7 @@ li.order .meta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
               <option value="dispatched">dispatched</option>
               <option value="picked_up">picked_up</option>
               <option value="delivered">delivered</option>
+              <option value="cancelled">cancelled</option>
             </select>
           </div>
         </div>
@@ -208,7 +215,7 @@ li.order .meta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
   function clearDay() {
     ready = false;
     dayEl.hidden = true;
-    ["s-at", "s-acc", "s-del", "s-val", "s-clock", "s-shekel", "c-count"].forEach(function (i) { $(i).textContent = ""; });
+    ["s-at", "s-acc", "s-can", "s-del", "s-val", "s-clock", "s-shekel", "c-count"].forEach(function (i) { $(i).textContent = ""; });
     $("couriers").textContent = "";
     $("orders").textContent = "";
     $("couriers-empty").hidden = true;
@@ -245,6 +252,7 @@ li.order .meta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
   function renderSummary(s) {
     $("s-at").textContent = String(s.at);
     $("s-acc").textContent = String(s.accepted);
+    $("s-can").textContent = String(s.cancelled);
     $("s-del").textContent = String(s.delivered);
     $("s-val").textContent = String(s.value);
     $("s-clock").textContent = "day time " + clock(s.at);
@@ -254,7 +262,7 @@ li.order .meta { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
     var ul = $("couriers");
     ul.textContent = "";
     list.forEach(function (c) {
-      var li = el("li", "row courier");
+      var li = el("li", c.offline ? "row courier offline" : "row courier");
       li.setAttribute("data-testid", "courier-" + c.courier_id);
       li.appendChild(el("span", "id", c.courier_id));
       var st = el("span", "badge " + c.status, c.status);

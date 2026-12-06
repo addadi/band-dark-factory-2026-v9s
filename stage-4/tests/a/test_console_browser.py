@@ -47,21 +47,40 @@ class Console(unittest.TestCase):
     def test_route_text_exact_and_outline(self):
         page = self.open()
         page.wait_for_selector('[data-testid="summary-at"]')
-        self.assertEqual(page.inner_text('[data-testid="courier-c03-route"]'),
-                         "pickup ord-0000031 > pickup ord-0000032 > dropoff ord-0000031 > dropoff ord-0000032")
-        self.assertEqual(page.text_content('[data-testid="courier-c03-route"]'),
-                         "pickup ord-0000031 > pickup ord-0000032 > dropoff ord-0000031 > dropoff ord-0000032")
-        self.assertEqual(page.inner_text('[data-testid="courier-c02-route"]'), "")
+        c03 = [c for c in mock_server.H.couriers if c["courier_id"] == "c03"][0]
+        text = " > ".join("%s %s" % (s["action"], s["order_id"]) for s in c03["route"])
+        self.assertTrue(text.startswith("pickup ord-") and text.count(" > ") >= 1, text)
+        self.assertEqual(page.inner_text('[data-testid="courier-c03-route"]'), text)
+        self.assertEqual(page.text_content('[data-testid="courier-c03-route"]'), text)
+        idle = [c for c in mock_server.H.couriers if not c["route"]][0]
+        self.assertEqual(page.inner_text('[data-testid="courier-%s-route"]' % idle["courier_id"]), "")
         self.assertEqual(page.inner_text('[data-testid="courier-c03-load"]'), "2/4")
         for cid, want in (("c03", "3600-28800"), ("c05", "0-5400"), ("c02", ""), ("c12", "")):
             self.assertEqual(page.inner_text('[data-testid="courier-%s-shift"]' % cid), want, cid)
             self.assertEqual(page.text_content('[data-testid="courier-%s-shift"]' % cid), want, cid)
         self.assertEqual(page.inner_text('[data-testid="summary-value"]'), "21877340")
+        self.assertEqual(page.inner_text('[data-testid="summary-cancelled"]'), "6")
+        self.assertEqual(page.text_content('[data-testid="summary-cancelled"]'), "6")
+        self.assertEqual(page.eval_on_selector_all('[data-testid="orders-status"] option', "e => e.map(o => o.value)"),
+                         ["", "placed", "dispatched", "picked_up", "delivered", "cancelled"])
+        two = [c for c in mock_server.H.couriers if any(s["action"] == "second_pickup" for s in c["route"])][0]
+        want = " > ".join("%s %s" % (s["action"], s["order_id"]) for s in two["route"])
+        self.assertIn("second_pickup ord-", want)
+        self.assertEqual(page.inner_text('[data-testid="courier-%s-route"]' % two["courier_id"]), want)
+        self.assertEqual(page.text_content('[data-testid="courier-%s-route"]' % two["courier_id"]), want)
         self.assertEqual(page.inner_text('[data-testid="order-ord-0000040-courier"]'), "")
         self.assertEqual(page.eval_on_selector_all('[data-testid="orders"] > *', "e => e.length"), 50)
         self.assertEqual(page.eval_on_selector_all('[data-testid="couriers"] > *', "e => e.length"), 12)
         self.assertEqual(page.eval_on_selector_all("b,i,img,script[src],link", "e => e.length"), 0)
         self.assertTrue(all(u.startswith("http://127.0.0.1:%d/" % PORT) for u in self.requests), self.requests)
+
+    def test_cancelled_filter_shows_the_cancelled_orders(self):
+        page = self.open()
+        page.wait_for_selector('[data-testid="summary-at"]')
+        page.select_option('[data-testid="orders-status"]', "cancelled")
+        page.wait_for_function("document.querySelectorAll('[data-testid=orders] > *').length === 6")
+        self.assertEqual(page.eval_on_selector_all('[data-testid="orders"] > *', "e => e.length"), 6)
+        self.assertEqual(page.inner_text('[data-testid="order-ord-0000061-status"]'), "cancelled")
 
     def test_courier_token_is_an_error_with_no_day(self):
         page = self.open("demo-courier")
