@@ -392,3 +392,16 @@ def _():
     err(tick(1999), 409, "stale_time")                                                         # the clock is now 2000
     err(report(1, "delivered", o["order_id"], 1999), 409, "stale_time")                       # below the previous accepted report (2000)
     need(report(1, "delivered", o["order_id"], 2080)[0] == 200, "deliver")
+
+@check("S3late.picked-up-below-dispatched-at-of-another-couriers-order", "Late reports / RULING R3-5: for picked_up, `at` lower than the order's dispatched_at is stale_time, checked at the stale step (before wrong_order), also for an order held by ANOTHER courier; at/above dispatched_at it is wrong_order")
+def _():
+    rst(ncouriers=2)
+    j = ok_order(place(500, drop=D1))
+    if not j["dispatches"]: raise Skip("not dispatched at once")
+    o = j["order"]; holder = int(o["courier_id"][1:]); other = 2 if holder == 1 else 1
+    need(o["dispatched_at"] == 500, "dispatched_at %s" % o)
+    need(tick(2000)[0] == 200, "clock to 2000")
+    err(report(other, "picked_up", o["order_id"], 499), 409, "stale_time")          # another courier's order, below dispatched_at
+    err(report(other, "picked_up", o["order_id"], 500), 409, "wrong_order")         # at dispatched_at: the stale step passes, the courier does not hold it
+    err(report(other, "delivered", o["order_id"], 499), 409, "wrong_order")         # the dispatched_at rule is for picked_up only
+    need(get_order(o["order_id"])[1]["status"] == "dispatched", "refusals change nothing")
