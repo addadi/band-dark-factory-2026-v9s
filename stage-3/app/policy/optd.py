@@ -3,7 +3,9 @@
 Stage 3 adds scheduled orders: a plan that holds one waits for its ready_at, so its end time
 (optb's charge and backlog measure) grows by idle waiting, and optc then refuses orders an
 idle fleet could carry. Here a plan's backlog and an insertion's charge count only the
-travel seconds (end time minus waiting at pickups). Everything else is optc."""
+travel seconds (end time minus waiting at pickups). Hybrid (default): when the fleet is not
+congested, a plan is re-sequenced only for a strict value gain (the earliest-finish tie-break
+lost value on light days); congested, optc's rule. Everything else is optc."""
 import os
 import time
 
@@ -11,6 +13,7 @@ from . import Overrun, base, optc
 
 MU = float(os.environ.get("OPTD_MU", "1"))
 B0 = float(os.environ.get("OPTD_B0", "2000"))
+HYBRID = os.environ.get("OPTD_HYBRID", "1") == "1"
 step = base.step
 
 
@@ -53,6 +56,8 @@ def best_insertion(view, order, orders, plans, deadline=None):
         if pre[-1] is not None:
             backlog += max(0, pre[-1][0] - pre[-1][4] - max(at, t))
     mu = MU if backlog / max(1, len(pres)) > B0 else 0.0
+    if HYBRID:
+        optc.STRICT[0] = mu == 0
     best = None
     for cid in sorted(view["couriers"]):
         if deadline is not None and time.monotonic() > deadline:
