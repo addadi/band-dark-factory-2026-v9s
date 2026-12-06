@@ -23,7 +23,7 @@ def _():
         st, j, _, _ = get_courier(i)
         need(st == 200, st)
         loc = COURIER_LOCS[i - 1]
-        need(j == {"courier_id": "c%d" % i, "status": "idle", "location": {"x": loc[0], "y": loc[1]}, "order_id": None, "delivered_count": 0}, "courier %s" % j)
+        need(j == {"courier_id": "c%d" % i, "status": "idle", "location": {"x": loc[0], "y": loc[1]}, "order_id": None, "delivered_count": 0, "capacity": 1, "order_ids": [], "route": []}, "courier %s" % j)
 
 @check("R4.reset-replaces-roster", "§4 reset replaces all state (old tokens stop working, new ones work)")
 def _():
@@ -212,7 +212,7 @@ def _():
 def _():
     reset()
     st, j, _, _ = tick(60)
-    need(st == 200 and j == {"dispatches": []}, "tick body %s" % (j,))
+    need(st == 200 and j == {"dispatches": [], "routes": []}, "tick body %s" % (j,))
 
 @check("R3.location-limits", "§3 A location is {x,y} integers 0..399")
 def _():

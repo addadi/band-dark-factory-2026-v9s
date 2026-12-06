@@ -222,6 +222,7 @@ def _():
     for i in range(1, 41):
         b["couriers"].append({"courier_id": "c%d" % i, "location": {"x": COURIER_LOCS[(i - 1) % 12][0], "y": COURIER_LOCS[(i - 1) % 12][1]}, "token": ctok(i)})
     need(call("POST", "/_test/reset", b)[0] == 204, "reset")
+    loose().__enter__()
     stop = threading.Event()
     placed = []; seen_orders = {}; seen_at = [0]; lock = threading.Lock()
     clock = [100]

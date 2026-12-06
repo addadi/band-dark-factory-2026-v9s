@@ -164,7 +164,7 @@ def _():
 
 @check("R10.concurrent-same-key", "§1/§10 concurrent repeats of one key create exactly one order and all get the same response")
 def _():
-    reset(ncouriers=5)
+    reset(ncouriers=5); loose().__enter__()
     ob = {"restaurant_id": "r1", "dropoff": {"x": 30, "y": 18}, "price": 8400, "at": 100}
     res = [None] * 24
     def w(i):
@@ -181,6 +181,7 @@ def _():
     reset(ncouriers=3)
     for i in range(3):
         need(place(100 + i, rid="r3", drop=(i, 1))[0] == 201, "place")
+    loose().__enter__()
     res = [None] * 20
     def w(i):
         res[i] = call("POST", "/ticks", {"at": 300}, OPS, headers=K("ct"))

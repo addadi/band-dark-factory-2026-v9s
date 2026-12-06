@@ -13,7 +13,7 @@ def accepted(at, **kw):
 def _():
     reset()
     j = accepted(3605)
-    need(set(j.keys()) == {"order", "dispatches"}, "keys %s" % list(j))
+    need(set(j.keys()) == {"order", "dispatches", "routes"}, "keys %s" % list(j))
     o = j["order"]
     need(set(o.keys()) == ORDER_KEYS, "order keys %s" % sorted(o))
     need(isinstance(o["order_id"], str) and o["order_id"], "order_id")
@@ -212,8 +212,8 @@ def _():
 def _():
     reset()
     st, j, _, _ = get_courier(2, ctok(2))
-    need(st == 200 and set(j.keys()) == {"courier_id", "status", "location", "order_id", "delivered_count"}, "shape %s" % j)
-    need(j["location"] == {"x": COURIER_LOCS[1][0], "y": COURIER_LOCS[1][1]} and j["status"] == "idle" and j["order_id"] is None and j["delivered_count"] == 0, j)
+    need(st == 200 and set(j.keys()) == {"courier_id", "status", "location", "order_id", "delivered_count", "capacity", "order_ids", "route"}, "shape %s" % j)
+    need(j["location"] == {"x": COURIER_LOCS[1][0], "y": COURIER_LOCS[1][1]} and j["status"] == "idle" and j["order_id"] is None and j["delivered_count"] == 0 and j["capacity"] == 1 and j["order_ids"] == [] and j["route"] == [], j)
 
 @check("R7.report-validation", "§7 report body: event in {picked_up, delivered}, order_id string, at int; unknown fields 422")
 def _():
@@ -269,7 +269,7 @@ def _():
     # wrong_state: delivered while to_pickup
     err(report(c, "delivered", oid, ready), 409, "wrong_state")
     r = report(c, "picked_up", oid, ready)
-    need(r[0] == 200 and set(r[1].keys()) == {"courier", "dispatches"}, "report resp %s" % (r[1],))
+    need(r[0] == 200 and set(r[1].keys()) == {"courier", "dispatches", "routes"}, "report resp %s" % (r[1],))
     cr = r[1]["courier"]
     need(cr["status"] == "to_dropoff" and cr["location"] == {"x": 10, "y": 12} and cr["order_id"] == oid and cr["delivered_count"] == 0, "courier after pickup %s" % cr)
     od = get_order(oid)[1]

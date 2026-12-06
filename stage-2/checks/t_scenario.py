@@ -193,6 +193,7 @@ def _():
     for i in range(1, 31):
         b["couriers"].append({"courier_id": "c%d" % i, "location": {"x": i * 10, "y": i * 5}, "token": ctok(i)})
     need(call("POST", "/_test/reset", b)[0] == 204, "reset")
+    loose().__enter__()
     res = []; lock = threading.Lock()
     errs = []
     def w(i):

@@ -1,4 +1,4 @@
-"""Black-box checks for dispatch stage 1. Python stdlib only."""
+"""Black-box checks for dispatch (stage 1 regression + stage 2). Python stdlib only."""
 import http.client, json, time, urllib.parse, threading
 
 BASE = None
@@ -16,6 +16,7 @@ VIOL = []   # invariant violations seen on any response (checked after every tes
 ERR_CODES = {401: {"unauthenticated"}, 403: {"forbidden"}, 404: {"not_found"},
              409: {"stale_time", "no_capacity", "wrong_order", "wrong_state", "not_ready", "idempotency_key_reuse"},
              422: {"validation_failed"}}
+COURIER_KEYS = {"courier_id", "status", "location", "order_id", "delivered_count", "capacity", "order_ids", "route"}
 ORDER_KEYS = {"order_id", "customer_id", "restaurant_id", "dropoff", "price", "status", "placed_at", "ready_at",
               "promised_by", "courier_id", "dispatched_at", "picked_up_at", "delivered_at"}
 
@@ -32,6 +33,27 @@ def monitor(method, path, status, j, rh):
         return
     if not isinstance(j, dict):
         return
+    if "dispatches" in j and method == "POST" and not isinstance(j.get("routes"), list):
+        v("200/201 response without a routes array")
+    for it in j.get("routes", []) if isinstance(j.get("routes"), list) else []:
+        if not (isinstance(it, dict) and set(it) == {"courier_id", "stops"} and isinstance(it["stops"], list)
+                and all(isinstance(x, dict) and set(x) == {"order_id", "action"} and x["action"] in ("pickup", "dropoff") for x in it["stops"])):
+            v("bad route item %s" % (it,))
+    cs_ = [j["courier"]] if isinstance(j.get("courier"), dict) else []
+    if j.get("couriers") is not None and isinstance(j.get("couriers"), list):
+        cs_ = [c for c in j["couriers"] if isinstance(c, dict)]
+        if [c.get("courier_id") for c in cs_] != sorted(c.get("courier_id") for c in cs_): v("GET /couriers not in courier_id order")
+    if j.get("courier_id") and "delivered_count" in j: cs_ = [j]
+    for c in cs_:
+        if set(c) != COURIER_KEYS: continue          # reported by the key check below
+        r = c["route"]
+        if isinstance(r, list):
+            if c["status"] != ("idle" if not r else ("to_pickup" if r[0]["action"] == "pickup" else "to_dropoff")): v("courier status vs route %s" % c)
+            if c["order_id"] != (r[0]["order_id"] if r else None): v("courier order_id vs route %s" % c)
+            if not isinstance(c["capacity"], int) or not 1 <= c["capacity"] <= 4 or len(c["order_ids"]) > c["capacity"]: v("holds more than capacity / bad capacity %s" % c)
+            held = set(c["order_ids"])
+            if len(held) != len(c["order_ids"]) or not all(x["order_id"] in held for x in r) or any(sum(1 for x in r if x["order_id"] == o and x["action"] == "dropoff") != 1 for o in held):
+                v("route does not hold exactly the stops of the held orders %s" % c)
     d = j.get("dispatches")
     if d is not None:
         if status not in (200, 201):
@@ -56,46 +78,103 @@ def monitor(method, path, status, j, rh):
         chk_entry(e, v)
     if "entries" in j and set(j) != {"entries", "has_more"}: v("ledger keys")
     if "orders" in j and set(j) != {"orders", "has_more"}: v("orders list keys")
-    if "courier" in j and isinstance(j["courier"], dict):
-        c = j["courier"]
-        if set(c) != {"courier_id", "status", "location", "order_id", "delivered_count"}: v("courier keys %s" % c)
-        elif (c["status"] == "idle") != (c["order_id"] is None): v("courier status vs order_id %s" % c)
-    if j.get("courier_id") and "delivered_count" in j and (j["status"] == "idle") != (j["order_id"] is None):
-        v("courier status vs order_id %s" % j)
+    for c in cs_:
+        if set(c) != COURIER_KEYS: v("courier keys %s" % c)
 
-# --- replay of every response in the order the client saw them (RULING R1-8, §1.1-1.3):
-# a dispatch may not name an order already dispatched, nor a courier whose previously dispatched order has no accepted delivered report yet.
-_RP = {"orders": set(), "courier": {}, "keys": set()}
+# --- replay of every response in the order the client saw them (RULING R1-8; stage 2: capacity, routes, on-its-way, report effects).
+# Tracks every courier's held orders and route from the responses alone and asserts §1.1-1.3 (capacity), the route rules and
+# the on-its-way rule on every response. Disabled after an import (state not seen) until the next reset; loose() for racing clients.
+_RP = {"cap": {}, "route": {}, "held": {}, "picked": set(), "disp": set(), "keys": set(), "enabled": False, "tok": {}}
 _RL = threading.Lock()
+
+class loose:
+    """context: concurrent clients see responses in an order that may differ from the server's; route replay is off inside it
+    (and until the next reset)."""
+    def __enter__(self):
+        with _RL: _RP["enabled"] = False
+    def __exit__(self, *a): return False
+
+def _reset_replay(body):
+    with _RL:
+        _RP.update(cap={}, route={}, held={}, picked=set(), disp=set(), keys=set(), enabled=False, tok={})
+        if isinstance(body, dict) and isinstance(body.get("couriers"), list):
+            ok = True
+            for c in body["couriers"]:
+                if not isinstance(c, dict) or "courier_id" not in c: ok = False; continue
+                _RP["cap"][c["courier_id"]] = c.get("capacity", 1) if isinstance(c.get("capacity", 1), int) else 1
+                _RP["route"][c["courier_id"]] = []; _RP["held"][c["courier_id"]] = []
+            _RP["enabled"] = ok
 
 def replay(method, path, status, j, req, h):
     if method == "POST" and path == "/_test/reset":
-        with _RL: _RP["orders"].clear(); _RP["courier"].clear(); _RP["keys"].clear()
+        if status == 204:
+            try: body = req if isinstance(req, dict) else json.loads(req)
+            except Exception: body = None
+            _reset_replay(body)
         return
     if method == "POST" and path == "/_test/import" and status == 204:
-        with _RL: _RP["orders"].clear(); _RP["courier"].clear(); _RP["keys"].clear()
+        with _RL: _RP["enabled"] = False
         return
-    if status not in (200, 201) or not isinstance(j, dict) or "dispatches" not in j or method != "POST":
+    if status not in (200, 201) or not isinstance(j, dict) or method != "POST" or "dispatches" not in j:
         return
     if isinstance(req, (bytes, str)):
         try: req = json.loads(req)
         except Exception: req = None
     key = (h.get("Authorization"), h.get("Idempotency-Key"), json.dumps(req, sort_keys=True))
     with _RL:
-        if key in _RP["keys"]:
-            return                      # a repeat returns the first response again (§10): not a new dispatch
+        if not _RP["enabled"]: return
+        if key in _RP["keys"]: return          # a repeat returns the first response again (§10)
         _RP["keys"].add(key)
-        if path.endswith("/reports") and isinstance(req, dict) and req.get("event") == "delivered":
-            cid = path.split("/")[2]
-            if _RP["courier"].get(cid) == req.get("order_id"):
-                del _RP["courier"][cid]
+        def v(m): VIOL.append("replay %s %s: %s" % (method, path, m))
+        R, H, cap = _RP["route"], _RP["held"], _RP["cap"]
+        own = None
+        if path.startswith("/couriers/") and path.endswith("/reports") and isinstance(req, dict):
+            own = path.split("/")[2]
+            if own in R:
+                st = {"order_id": req.get("order_id"), "action": "pickup" if req.get("event") == "picked_up" else "dropoff"}
+                if not R[own] or R[own][0] != st:
+                    v("report accepted but %s is not the first stop of courier %s (route %s)" % (st, own, R[own]))
+                else:
+                    R[own].pop(0)
+                    if st["action"] == "pickup": _RP["picked"].add(st["order_id"])
+                    else:
+                        if st["order_id"] in H[own]: H[own].remove(st["order_id"])
+        old_first = {c: r[0] for c, r in R.items() if r and c != own}
+        names = set()
         for d in j["dispatches"]:
             c, o = d.get("courier_id"), d.get("order_id")
-            if o in _RP["orders"]:
-                VIOL.append("§1.1 dispatch of an order already dispatched: %s" % d)
-            if c in _RP["courier"]:
-                VIOL.append("§1.2/§1.3 dispatch names courier %s whose previous order %s has no accepted delivered report yet: %s" % (c, _RP["courier"][c], d))
-            _RP["orders"].add(o); _RP["courier"][c] = o
+            if o in _RP["disp"] or o in names: v("§1.1 order dispatched twice: %s" % d)
+            names.add(o)
+            if c not in cap: v("dispatch names unknown courier %s" % c); continue
+            if len(H[c]) >= cap[c]: v("§1.2/§1.3 dispatch names courier %s already holding %d of capacity %d: %s" % (c, len(H[c]), cap[c], d))
+            _RP["disp"].add(o); H[c].append(o)
+            R[c] = R[c] + [{"order_id": o, "action": "pickup"}, {"order_id": o, "action": "dropoff"}]
+        seen = set()
+        routes = j.get("routes")
+        if not isinstance(routes, list): v("response carries no routes array"); routes = []
+        for it in routes:
+            c = it.get("courier_id") if isinstance(it, dict) else None
+            stops = it.get("stops") if isinstance(it, dict) else None
+            if c not in cap or not isinstance(stops, list): v("bad route item %s" % (it,)); continue
+            if c in seen: v("route for courier %s twice in one response" % c)
+            seen.add(c)
+            need_ = sorted([(o, "pickup") for o in H[c] if o not in _RP["picked"]] + [(o, "dropoff") for o in H[c]])
+            got = [(x.get("order_id"), x.get("action")) for x in stops if isinstance(x, dict)]
+            if sorted(got) != need_: v("route for %s is not exactly the stops its held orders need: got %s need %s" % (c, got, need_))
+            else:
+                pos = {x: i for i, x in enumerate(got)}
+                for o in H[c]:
+                    if (o, "pickup") in pos and pos[(o, "pickup")] > pos[(o, "dropoff")]: v("route for %s: dropoff of %s before its pickup" % (c, o))
+            if c in old_first and (not got or got[0] != (old_first[c]["order_id"], old_first[c]["action"])):
+                v("courier %s is on its way to %s but the response routes it first to %s" % (c, old_first[c], got[:1]))
+            R[c] = [{"order_id": o, "action": a} for o, a in got]
+        if "courier" in j and isinstance(j["courier"], dict) and own in R:
+            cr = j["courier"]
+            if cr.get("route") != R[own] or cr.get("order_ids") != H[own] or cr.get("capacity") != cap[own]:
+                v("courier shown after the report differs from the replayed model: %s vs route %s held %s" % (cr, R[own], H[own]))
+
+def replay_model():
+    with _RL: return {"route": {c: list(r) for c, r in _RP["route"].items()}, "held": {c: list(x) for c, x in _RP["held"].items()}, "cap": dict(_RP["cap"]), "enabled": _RP["enabled"]}
 
 def money(price, rx, ry, dx, dy):
     r = price * 70 // 100
@@ -189,7 +268,14 @@ RESTAURANTS = [
 # couriers sit at the restaurants (r1, r2, r3, r1, ...) so that orders on a quiet day are deliverable on time
 COURIER_LOCS = [(10, 12), (200, 200), (0, 0), (10, 12), (200, 200), (0, 0), (10, 12), (200, 200), (0, 0), (10, 12), (200, 200), (0, 0)]
 
-def reset_body(ncouriers=3, restaurants=None, ncust=2):
+def reset_body(ncouriers=3, restaurants=None, ncust=2, caps=None):
+    b = reset_body1(ncouriers, restaurants, ncust)
+    if caps:
+        for i, c in enumerate(b["couriers"]):
+            if i < len(caps) and caps[i] is not None: c["capacity"] = caps[i]
+    return b
+
+def reset_body1(ncouriers=3, restaurants=None, ncust=2):
     return {
         "restaurants": restaurants if restaurants is not None else [dict(r) for r in RESTAURANTS],
         "couriers": [{"courier_id": "c%d" % i, "location": {"x": COURIER_LOCS[(i - 1) % 12][0], "y": COURIER_LOCS[(i - 1) % 12][1]},
