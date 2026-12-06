@@ -73,13 +73,24 @@ class ConvertV2(unittest.TestCase):
         self.assertEqual(s3["traffic"], [{"from": 0, "seconds_per_block": 20}])
         for cid, c in s3["couriers"].items():
             old = V2["state"]["couriers"][cid]
-            self.assertEqual((c["shift"], c["last_report_at"]), (None, None))
+            self.assertIsNone(c["shift"])
             self.assertEqual({k: v for k, v in c.items() if k not in ("shift", "last_report_at")}, old)
         for o, old in zip(s3["orders"], V2["state"]["orders"]):
             self.assertIsNone(o["scheduled_for"])
             self.assertEqual({k: v for k, v in o.items() if k != "scheduled_for"}, old)
         for k in ("restaurants", "customers", "ops_token", "ledger", "plans", "max_at", "next_seq"):
             self.assertEqual(s3[k], V2["state"][k])
+
+    def test_last_report_at_is_the_couriers_latest_report(self):
+        def latest(doc, cid):
+            ts = [t for o in doc["orders"] if o["courier_id"] == cid
+                  for t in (o["picked_up_at"], o["delivered_at"]) if t is not None]
+            return max(ts) if ts else None
+        for src in (compat.convert_v2(V2["state"]), compat.convert_v2(compat.convert_state(V1["state"]))):
+            for cid, c in src["couriers"].items():
+                self.assertEqual(c["last_report_at"], latest(src, cid), cid)
+        # v1 fixture: c1 delivered ord-0000001 at 900 -> its previous report is 900 at least
+        self.assertGreaterEqual(compat.convert_v2(compat.convert_state(V1["state"]))["couriers"]["c1"]["last_report_at"], 900)
 
     def test_input_not_mutated(self):
         before = copy.deepcopy(V2)
@@ -173,6 +184,17 @@ class ImportThroughService(Inproc):
         self.assertEqual((e["price"], e["courier"], e["restaurant"], e["platform"]), (7000, 860, 4900, 1240))
         st, summ = c.call("GET", "/summary", None, "tops")
         self.assertEqual((summ["delivered"], summ["courier_total"]), (3, 3 * 860))
+
+    def test_imported_courier_keeps_its_previous_report_time(self):
+        c = self.start()
+        c.reset()
+        self.assertEqual(c.call("POST", "/_test/import", V2)[0], 204)
+        # c1 picked up ord-0000001 at 700 in the export: an earlier `at` is a stale report
+        st, r = c.call("GET", "/couriers/c1", None, "tops")
+        self.assertEqual(r["route"][0]["action"], "pickup")
+        st, r = c.call("POST", "/couriers/c1/reports", {"event": "picked_up", "order_id": r["route"][0]["order_id"], "at": 650},
+                       "tc1", "late-1")
+        self.assertEqual((st, r["error"]["code"]), (409, "stale_time"))
 
     def test_export_is_v3_and_round_trips(self):
         c = self.start()

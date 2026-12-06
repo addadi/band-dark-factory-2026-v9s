@@ -30,13 +30,19 @@ def _convert_v2(s):
         raise ValueError("stage-2 state keys")
     if not isinstance(s["couriers"], dict) or not isinstance(s["orders"], list):
         raise ValueError("stage-2 state shape")
+    last = {}  # a courier's previous accepted report: its latest picked_up_at / delivered_at
+    for o in s["orders"]:
+        if isinstance(o, dict):
+            for t in (o.get("picked_up_at"), o.get("delivered_at")):
+                if type(t) is int and t > last.get(o.get("courier_id"), -1):
+                    last[o.get("courier_id")] = t
     couriers = {}
     for cid, c in s["couriers"].items():
         if not isinstance(c, dict) or set(c) != V2_COURIER_KEYS:
             raise ValueError("courier")
         rec = dict(c)
         rec["shift"] = None
-        rec["last_report_at"] = None
+        rec["last_report_at"] = last.get(cid)
         couriers[cid] = rec
     orders = []
     for o in s["orders"]:
