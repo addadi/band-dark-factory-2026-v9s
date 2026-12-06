@@ -24,3 +24,11 @@
 - ~5 min: tests written for the old stage-1 tick shape in tests/a broke when responses grew `routes`; grep the partner's tests for a response shape before READY.
 - ~3 min: plan sanitiser dropped a whole plan for one stale stop (found by the Optimizer through a value difference, not a check): when a guard discards state, test the partial-validity case, not only the all-valid and all-invalid cases.
 - Working rule proposed: a full-volume HTTP day with per-phase timing and gc pauses is part of the first runnable build's READY, not a later measurement.
+
+## Stage 3
+- Publishing design-b.md (v3 doc/delta shape, `eta.etas(state, ids)` contract, late-report time `T`, view v3) as the first commit at T+3 again let A (eta.py, compat.py) and the Optimizer (view v3 fields) land code that fit mine with zero questions. B1 (traffic/shifts/scheduled/doc v3) took 9 minutes from the first read to a passing `S3traffic S3shift S3sched` run.
+- Writing late-report and guard code inside B1 and the tables afterwards (B2/B3) was faster than three separate code/test rounds, but READY for B2/B3 only followed the table tests. Cell tables found 3 wrong expectations in my own tests, no product defect.
+- The old fake `PREP` dummies in tests (`{"r1": 1}`) silently made `r3` an unknown restaurant, so the stage-2 day replay never placed r3 orders; a dummy that is not shaped like the real value hides cells. Use real-shaped fixtures.
+- A scratch runner that writes under another seat's scratch directory (checks/guard/run-guard.sh uses /var/tmp/sx-tester/...) is not safe to run for a review; ask the Tester for a stage/scratch argument.
+- Full-volume HTTP day (5000 orders / 200 couriers, stage 3, optd, prof3.py wrapper): slowest request 49.2 ms, GC pauses at most 5.2 ms (gen-2 disabled by threshold). In-process pages of 200 with eta: below 25 ms.
+- A leftover scratch service of mine (19330, stage-2 guard run) sat in my port range for hours; kill what you started when the run ends.
