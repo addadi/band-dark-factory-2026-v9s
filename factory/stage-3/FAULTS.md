@@ -17,8 +17,8 @@ Throwaway `git archive` copies outside version control, planted in lines changed
 | S3F12 | as_of keeps eta | detected (suite) | S2sim.routes-day-* |
 | S3F13 | last_report_at not recorded | detected (suite) | S3up.v3-roundtrip…, R3.stale-time-before-state |
 | S3F14 | promised_by rate at placement | detected (model3) | order times wrong |
-| S3F15 | picked_up stale check only for orders the courier holds (R3-5 reverted) | **SURVIVED** | none — sent to Lead and Tester as a behaviour to cover |
+| S3F15 | picked_up stale check only for orders the courier holds (R3-5 reverted) | survived the suite at cd6ea07; **detected** by the Tester's check added at 074762d (stage-3/app identical to cd6ea07) | S3late.picked-up-below-dispatched-at-of-another-couriers-order |
 | S3F16 | stale check `<=` dispatched_at | detected (suite) | S3sim.shifts-day, S2route.report-first-stop-and-refusals |
 | S3F17 | stale check also for delivered | survived — equivalent: a delivered below dispatched_at is already below the courier's own pickup report | – |
 
-Catch rate: 15 of 17 (F15 open, F17 equivalent). F08 is held by the guard mode only; F01 first line empty (model3 violation).
+Catch rate: 16 of 17 (F15 closed by 074762d, F17 equivalent). F08 is held by the guard mode only; F01 first line empty (model3 violation).

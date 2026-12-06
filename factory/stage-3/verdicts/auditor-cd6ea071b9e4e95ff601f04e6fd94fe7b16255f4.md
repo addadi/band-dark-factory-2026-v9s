@@ -19,3 +19,6 @@ Judged revision: cd6ea071b9e4e95ff601f04e6fd94fe7b16255f4 (VERIFY moved from 8f3
 - Evaluator latency/value measurements are of 64bd5a6 (policy optd unchanged in behaviour); app changed since only by the R3-5 check, the import `last_report_at`, and optc default-neutral switches (later restored). My container days at cd6ea07 completed with values in line with the lab.
 - My scenario script records no per-request timing (follow-up, FOLLOWUPS.md); latency rests on the Evaluator's pair and the models' max latency 0.04 s.
 - F08 (dispatch guard ignores shift) is caught only by the guard mode offshift, not by plain suite days.
+
+## Addendum (after the Tester's note e7d6ed24)
+S3F15 re-planted against the suite at 074762d0095bf90912a58a139f7f5f9405800b6f (stage-3/app identical to cd6ea07): DETECTED, first failing S3late.picked-up-below-dispatched-at-of-another-couriers-order. Catch rate 16 of 17 (F17 equivalent). Verdict unchanged: PASS cd6ea071b9e4e95ff601f04e6fd94fe7b16255f4.
