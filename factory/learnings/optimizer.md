@@ -55,3 +55,16 @@
   the lab's base at that revision next to the container row.
 - The 1 s host miss cost ~15 min of investigation outside my files (the cause was gen-2 GC, fixed by
   A6). Instrument once with per-phase timing and gc callbacks before guessing at locks.
+
+## Stage 3
+- The Lead froze at T+30 (17:25), well before the planned T+55. I learnt it only from git log at 17:31, after
+  committing a better variant (29f26aec, held +0.0044), which R3-6 then made me restore. Rule for me:
+  run `band brief --json` and `git log` after every lab run (every ~2 min); a freeze commit
+  ("S3-freeze") ends all stage-folder commits.
+- Lab = HTTP exactly once late reports are off on both sides (day["late"] share 0). The world's own
+  late-report draw is unknown, so the lab approximates it with its own RNG: fine for ranking, not for
+  exact values.
+- Scheduled orders break end-time based costs: waiting for a far-off ready_at is not congestion.
+  optd charges travel seconds only (tune 0.0768 -> 0.1279).
+- Carry to stage 4: optd hybrid (uncongested: re-sequence only for a strict value gain): held 0.0825
+  vs 0.0781, sealed 0.1030 vs 0.0894. Container pair needed at the same revision first.
