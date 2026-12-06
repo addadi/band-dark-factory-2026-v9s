@@ -14,3 +14,7 @@
 - My model bug (max_at advanced on a 409 order) cost ~15 min; models must advance state only on accepted responses.
 - Probes of earlier stages need a v-next shape pass at the start of each stage (not at the gate).
 - Add per-request timing to scenario.py; plant faults on the changed lines first (R3-5 change survived the suite).
+
+## Stage 4 (prep)
+- Prepared before any build existed: model4 with feature flags and an `M4_V3=1` regression mode that runs the same model against the accepted stage-3 service (0 violations on seeds 1–2, so the base replay is sound before the new rules are tested), compat4 with three accepted sources, probes4, snap4, console walk 4, gate split into a native part (no lock, runs beside) and a container part (lock) so the 15-minute verdict is reachable.
+- Open interpretation risks to watch when the build lands: as_of of orders that went back to placed (offline/undo) is excluded from the model's per-order as_of checks (spec silent for offline); leave time after offline = the offline response's `at`.
