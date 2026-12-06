@@ -6,7 +6,8 @@ Basis: E = explicit, I = implied by a RULING, A = assumption (never blocking).
 | Clause | Basis | Test ids |
 |---|---|---|
 | §1.1–1.3 one order/one courier/dispatch names idle courier + undispatched order | E | R1.1-one-order-per-courier-no-double-dispatch, R8.dispatch-shape-and-effect, R1.scenario-*, R1.concurrency-50-in-flight, R10.concurrent-* |
-| §1.4 no idle courier with order past promised_by | E (R1-1 for `<=`) | R1.4-* (4 tests), scenario driver checks on every response (strict `>`) |
+| §1.1–1.3 dispatch guard with an adversarial policy (R1-7, R1-8) | E | R1.guard-bad-* (run via checks/guard/run-guard.sh; replay of every response in lib.replay) |
+| §1.4 no idle courier with order past promised_by | E (R1-1 for `<=`) | R1.4-* (4 tests), R1.guard-hold-* (overdue guard alone), scenario driver checks on every response (strict `>`) |
 | §1.5 split exactly once, sums to price | E | R9.split-formula, R9.split-exactly-once, monitor on every ledger entry |
 | §2 restart: every response stays true | E | R2.restart-* (need `DISPATCH_RESTART_CMD`) |
 | §2 limits: 1 s per request | E | every call asserted ≤1 s (10 s reset/import); latency under 50 concurrent in R1.concurrency-50-in-flight |
