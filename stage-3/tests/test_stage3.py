@@ -353,6 +353,28 @@ class LateReports(unittest.TestCase):
             st, _, _ = s.report("c1", rep("picked_up", a, 1100))
         self.assertEqual(st, 200)
 
+    def test_dispatched_at_stale_applies_to_an_order_of_another_courier(self):
+        s = mk((("c1", (0, 0), 1), ("c2", (0, 0), 1)))
+        with fake_policy(scripted(dispatches=lambda v, e: [["c1", e["order"]["order_id"]]]
+                                  if e["kind"] == "order" else [])):
+            a, _ = place(s, 500)           # dispatched to c1 at 500; c2 has made no report
+        before = s.to_doc()
+        # c2 reports picked_up of c1's order below its dispatched_at: stale_time, not wrong_order
+        self.assertEqual(err(s.report, "c2", rep("picked_up", a, 499)), (409, "stale_time"))
+        # at or above it, the order is not c2's: wrong_order
+        self.assertEqual(err(s.report, "c2", rep("picked_up", a, 500)), (409, "wrong_order"))
+        # an unknown id has no dispatched_at: wrong_order
+        self.assertEqual(err(s.report, "c2", rep("picked_up", "ord-9999999", 1)), (409, "wrong_order"))
+        # delivered is not covered by the dispatched_at rule
+        self.assertEqual(err(s.report, "c2", rep("delivered", a, 1)), (409, "wrong_order"))
+        self.assertEqual(s.to_doc(), before)
+
+    def test_dispatched_at_stale_for_an_undispatched_order_does_not_apply(self):
+        s = mk((("c1", (0, 0), 1),))
+        with fake_policy(scripted(accept=True, dispatches=[])):
+            a, _ = place(s, 500)           # placed, never dispatched
+        self.assertEqual(err(s.report, "c1", rep("picked_up", a, 1)), (409, "wrong_order"))
+
     def test_dispatched_at_rule_is_for_picked_up_only(self):
         s = mk((("c1", (0, 0), 1),))
         with fake_policy(greedy):

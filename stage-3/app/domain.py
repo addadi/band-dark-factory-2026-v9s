@@ -102,10 +102,7 @@ def _clean_stops(stops, valid_order):
 
 
 def _etas(state, courier_ids):
-    try:
-        from . import eta
-    except ImportError:  # Builder A's module not there yet: no estimates
-        return {}
+    from . import eta
     return eta.etas(state, courier_ids)
 
 
@@ -614,9 +611,10 @@ class State:
         last = c["last_report_at"]
         if last is not None and at < last:
             raise ApiError(409, "stale_time", "at %d is lower than the courier's previous report at %d" % (at, last))
-        if event == "picked_up" and oid in c["order_ids"] and at < self.orders[oid]["dispatched_at"]:
-            raise ApiError(409, "stale_time", "at %d is lower than dispatched_at %d" % (
-                at, self.orders[oid]["dispatched_at"]))
+        known = self.orders.get(oid) if isinstance(oid, str) else None  # any known dispatched order, held or not
+        if event == "picked_up" and known is not None and known["dispatched_at"] is not None \
+                and at < known["dispatched_at"]:
+            raise ApiError(409, "stale_time", "at %d is lower than dispatched_at %d" % (at, known["dispatched_at"]))
         if oid not in c["order_ids"]:
             raise ApiError(409, "wrong_order", "the courier does not hold this order")
         o = self.orders[oid]
