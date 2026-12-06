@@ -15,6 +15,9 @@ from . import base
 MAX_STOPS = int(os.environ.get("OPTC_MAX_STOPS", "9"))
 MU = float(os.environ.get("OPTC_MU", "1"))
 B0 = float(os.environ.get("OPTC_B0", "2000"))
+ON_INSERT = os.environ.get("OPTC_ON_INSERT", "1") == "1"
+ON_REPORT = os.environ.get("OPTC_ON_REPORT", "1") == "1"
+MIN_GAIN = int(os.environ.get("OPTC_MIN_GAIN", "0"))
 step = base.step
 
 
@@ -79,7 +82,7 @@ def improve(view, cid, plans, orders, deadline):
     r = resequence(c, plan, base.now(view), orders, R, deadline)
     if r is None:
         return
-    if cur is None or (r[0], -r[1]) > (cur[3], -cur[0]):
+    if cur is None or r[0] > cur[3] + MIN_GAIN or (MIN_GAIN == 0 and (r[0], -r[1]) > (cur[3], -cur[0])):
         plans[cid] = r[2]
 
 
@@ -111,8 +114,9 @@ def decide(view, event, deadline=None, ins=None):
             p.insert(i, {"order_id": order["order_id"], "action": "pickup"})
             p.insert(j, {"order_id": order["order_id"], "action": "dropoff"})
             plans[cid] = p
-            improve(view, cid, plans, orders, dl)
-    elif event["kind"] == "report" and event.get("courier_id") in view["couriers"]:
+            if ON_INSERT:
+                improve(view, cid, plans, orders, dl)
+    elif ON_REPORT and event["kind"] == "report" and event.get("courier_id") in view["couriers"]:
         improve(view, event["courier_id"], plans, orders, dl)
     dispatches, routes = base.dispatch(view, plans, orders)
     decision = {"plans": {cid: p for cid, p in plans.items() if p}, "dispatches": dispatches, "routes": routes}

@@ -64,6 +64,8 @@ def play(day, pol, base, budget=0.35, keep_orders=False):
     traffic = reset.get("traffic") or [{"from": 0, "seconds_per_block": 20}]
     TABLE = [(e["from"], e["seconds_per_block"]) for e in traffic]
     late_cfg = day.get("late") or {"share": 0, "longest": 0}
+    if __import__("os").environ.get("NOLATE") == "1":
+        late_cfg = {"share": 0, "longest": 0}
     rng = random.Random(day["seed"] * 7919 + 1)
     maxat = [0]
     R = {r["restaurant_id"]: {"x": r["location"]["x"], "y": r["location"]["y"],
