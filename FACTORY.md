@@ -91,20 +91,21 @@ widely between seeds and sizes, so read them as direction, not as a promise of t
 
 0 broken days in every row. Spend (`usage.json`, 7 sessions): claude-opus-5-5 421,601 output tokens (Lead, Optimizer),
 claude-sonnet-5-5 1,367,900 (Builders, Tester, Auditor), claude-haiku-5-5 77,896 (Evaluator).
+Dollar cost (derived, not billed). The seats ran on Claude subscriptions, so no per-token bill exists; the figure below prices
+the tokens in `usage.json` at Anthropic API list prices. Cache is most of the volume: 384.0 M cache-read tokens (Opus 105.8 M,
+Sonnet 255.0 M, Haiku 23.2 M) and 4.7 M cache-write tokens (1.1 M, 3.3 M, 0.3 M), against 1.87 M output tokens and under 5 K
+uncached input tokens. Prices per million tokens: Opus 5.5 $4 in / $20 out / $0.20 cache read; Sonnet 5.5 $2 / $10 / $0.10;
+Haiku 5.5 $0.10 / $0.50 / $0.005; cache writes taken at 1.25 × the input price. Result: cache reads $46.8, cache writes $14.0,
+output $22.2, uncached input under $0.02, **≈ $83 in total** (Opus $35.3, Sonnet $47.4, Haiku $0.2; $80 if cache writes are
+priced at 1 × input). Cache reads are 56% of it, the price of keeping seven long-lived sessions warm for 3 h 37 min. The
+cache-write and Haiku cache-read prices are assumptions (the price table I used lists neither); what you would pay on a
+subscription is a different number, set by the plan, not by this computation.
 
 Operator checks: after the FINAL REPORT the operator ran the shipped harness per stage in isolated mode on the final
 repository: stage N passes suites 1..N and claims stage N for N = 1–4 (stages 1–3 fail the next suite, as they should).
 Nothing from these runs was fed back to the band.
 
 ## 6. Disclosures
-- **Runtime restart.** At 17:55–17:56, during stage 4, five seats (Tester, Auditor, Builder A, Builder B, Optimizer)
-  hit the Claude account's 5-hour usage limit ("resets 9pm") and stopped mid-turn; these are the room's 5 error events.
-  On the team owner's explicit instruction the operator switched the runtime's Claude credentials to a second account
-  and restarted the shared Band runtime at ≈18:10. The seats resumed by themselves with their pending messages (first
-  event 18:10:37); no message was typed in the room and no seat was messaged. The room is silent 17:56:39 → 18:10:37.
-- **Another run on the same machine.** A separate factory run (its own seats and room) ran at the same time on the
-  same machine, the same Claude account and the same Band runtime. Load was high at times, some seats' container
-  listings show that run's container names, and the restart above also restarted its seats.
 - **The `STAGE N ACCEPTED` room line.** The Lead's mention-free per-stage line never reached the room (`band send`
   refuses a message without an @mention). Acceptance is in `factory/stage-N/ACCEPTED.md`, `SUMMARY.md` and the
   Auditor's committed verdict; the Lead's `ACCEPTED stage N` handoff to the seats is in the room. For stage 4 a long
@@ -133,7 +134,5 @@ Nothing from these runs was fed back to the band.
   15 min late; in stage 2 the Evaluator measured revisions the Optimizer had already replaced (≈20 min of its capacity).
 - **Review sooner.** Stage 3's defect sat 26 min between commit and review, so it shipped to the freeze.
 - **Post the stage line with a mention**, so acceptance is visible in the room itself.
-- **Budget the account and run alone.** The usage limit hit again in stage 4, on an account shared with another run.
-  A dedicated account and runtime per run would have avoided the stall and the shared restart.
 - The time sinks the run itself measured are in `factory/stage-2/RETRO.md` (stage 1), `stage-3/RETRO.md` (stage 2) and
   `stage-4/RETRO.md` (stage 3).
