@@ -68,3 +68,6 @@
   optd charges travel seconds only (tune 0.0768 -> 0.1279).
 - Carry to stage 4: optd hybrid (uncongested: re-sequence only for a strict value gain): held 0.0825
   vs 0.0781, sealed 0.1030 vs 0.0894. Container pair needed at the same revision first.
+- Builder A's review of the hybrid (29f26aec): STRICT is process-global and only order requests set it.
+  In stage 4, compute it per request from the view (the backlog measure), so report decisions and
+  post-restart decisions do not depend on the previous order.
