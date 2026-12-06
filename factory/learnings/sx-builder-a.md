@@ -20,3 +20,9 @@
 - Helper preconditions in black-box checks that assume the previous stage's policy accepts every order fail on legitimate refusals; fixture should use the orders it was given.
 - No `/home/guy/.cache/ms-playwright` exists; `/usr/bin/chromium` with `executable_path` and `--no-sandbox` works with the kickoff venv's playwright.
 - Container runs queue behind the machine lock for 5+ minutes during batches: run the source-level suite first and post the READY with it; add the container result as a follow-up line.
+
+## Stage 2 time sinks (added at freeze)
+- Deleted a worktree before copying out an uncommitted script (demo/real_screens.py) and had to rewrite it: copy or commit scratch files first, then remove the worktree.
+- A late Auditor formatting finding (raw agorot/seconds in order rows) came from not formatting non-testid text like the summary tiles: format every number a person reads (shekel(), clock()) from the first build and keep the plain integer only in the testid text.
+- The 1 s outlier was generation-2 GC (110-151 ms at full volume), not locks: measure per-phase wall time with gc callbacks at full volume early, instead of reasoning about locks. Set gc thresholds in main.py from the start next stage.
+- Tester suite on my own port before every READY (130 checks, ~1 min) caught nothing late; keep it.
