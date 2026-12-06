@@ -22,11 +22,27 @@ ROUTES = {
     "orders_list": ("GET", {"ops"}),
     "order_get": ("GET", {"customer", "ops"}),
     "courier_get": ("GET", {"courier", "ops"}),
+    "couriers_list": ("GET", {"ops"}),
     "courier_report": ("POST", {"courier"}),
     "tick": ("POST", {"ops"}),
     "ledger": ("GET", {"ops"}),
     "summary": ("GET", {"ops"}),
 }
+
+
+class Page(bytes):
+    """A response body that is HTML, not JSON."""
+
+
+def _load_console():
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "console.html"), "rb") as f:
+        return Page(f.read())
+
+
+CONSOLE = _load_console()
+CONSOLE_CSP = ("default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; "
+               "script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
 
 
 def err_body(code, message):
@@ -43,6 +59,10 @@ def match(path):
     if seg[0] != "":
         return None
     seg = seg[1:]
+    if seg == ["console"]:
+        return ("console", "console", {})
+    if seg == ["couriers"]:
+        return ("api", "couriers_list", {})
     if seg == ["orders"]:
         return ("api", "orders", {})
     if len(seg) == 2 and seg[0] == "orders" and seg[1]:
@@ -135,6 +155,10 @@ class Service:
             if method != "GET":
                 return 405, err_body("method_not_allowed", method)
             return 200, {"status": "ok"}
+        if kind == "console":
+            if method != "GET":
+                return 405, err_body("method_not_allowed", method)
+            return 200, Page(CONSOLE)
         if kind == "test":
             want = "GET" if name == "export" else "POST"
             if method != want:
@@ -206,6 +230,8 @@ class Service:
             return st.list_orders(validate.orders_query(query, st.has_order))
         if name == "ledger":
             return st.ledger(validate.ledger_query(query, st.has_ledger))
+        if name == "couriers_list":
+            return st.list_couriers()
         if name == "summary":
             return st.summary()
         # 4. body
@@ -286,11 +312,18 @@ class Handler(BaseHTTPRequestHandler):
             status, body = self.service.handle(self.command, self.path, self.headers, raw)
         if body is None:
             payload = b""
+        elif isinstance(body, Page):
+            payload = bytes(body)
         else:
             payload = json.dumps(body, separators=(",", ":")).encode()
         head = ["HTTP/1.1 %d %s" % (status, REASONS.get(status, "Status")),
                 "Content-Length: %d" % len(payload)]
-        if status != 204:
+        if isinstance(body, Page):
+            head.append("Content-Type: text/html; charset=utf-8")
+            head.append("Content-Security-Policy: " + CONSOLE_CSP)
+            head.append("Cache-Control: no-store")
+            head.append("X-Content-Type-Options: nosniff")
+        elif status != 204:
             head.append("Content-Type: application/json")
         if self.close_connection:
             head.append("Connection: close")
