@@ -220,7 +220,7 @@ def _():
         raise Skip("needs DISPATCH_RESTART_CMD")
     b = reset_body(ncouriers=0)
     for i in range(1, 41):
-        b["couriers"].append({"courier_id": "c%d" % i, "location": {"x": (i * 9) % 400, "y": (i * 31) % 400}, "token": ctok(i)})
+        b["couriers"].append({"courier_id": "c%d" % i, "location": {"x": COURIER_LOCS[(i - 1) % 12][0], "y": COURIER_LOCS[(i - 1) % 12][1]}, "token": ctok(i)})
     need(call("POST", "/_test/reset", b)[0] == 204, "reset")
     stop = threading.Event()
     placed = []; seen_orders = {}; seen_at = [0]; lock = threading.Lock()
@@ -232,7 +232,7 @@ def _():
             try:
                 with lock:
                     clock[0] += 1; at = clock[0]
-                r = place(at, rid="r%d" % (1 + (i + k) % 3), drop=((i * 13 + k) % 400, (i * 7) % 400), price=1500 + i, cust=1 + k % 2)
+                r = place(at, rid="r%d" % (1 + (i + k) % 3), drop=({"r1": (10, 12), "r2": (200, 200), "r3": (0, 0)}["r%d" % (1 + (i + k) % 3)][0] + i % 4, {"r1": (10, 12), "r2": (200, 200), "r3": (0, 0)}["r%d" % (1 + (i + k) % 3)][1] + k % 3), price=3000 + i, cust=1 + k % 2)
             except Exception:
                 return
             if r[0] == 201:
