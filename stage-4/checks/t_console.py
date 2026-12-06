@@ -30,6 +30,13 @@ def day_world():
     for i in range(70):
         r = place(100 + i * 3, rid="r%d" % (1 + i % 3), drop=(10 + i % 7, 12 + (i * 3) % 9) if i % 3 == 0 else ((200 + i % 5, 200 + i % 4) if i % 3 == 1 else (i % 6, i % 5)), price=2500 + 37 * i, cust=1 + i % 2)
         if r[0] == 201: placed.append(r[1]["order"])
+    # stage 4: some cancelled orders, one two-restaurant order (second_pickup in a route), one courier offline
+    for i in range(3):
+        r = place(100 + 70 * 3 + 10 + i, rid="r1", drop=(12, 13 + i), cust=1, price=3000 + i, extra={"scheduled_for": 90000 + i})
+        if r[0] == 201 and r[1]["order"]["status"] == "placed":
+            call("POST", "/orders/%s/cancel" % r[1]["order"]["order_id"], {"at": 100 + 70 * 3 + 20 + i}, utok(1))
+    r = place(100 + 70 * 3 + 30, rid="r1", drop=(12, 12), cust=2, price=5000, extra={"second_restaurant_id": "r3"})
+    if r[0] == 201: placed.append(r[1]["order"])
     # finish some orders so every status exists
     cs = call("GET", "/couriers", token=OPS)[1]["couriers"]
     at = 100 + 70 * 3 + 2000
@@ -76,6 +83,16 @@ def _():
     b = reset_body(ncouriers=3, shifts=[(3600, 28800), None, (0, 1)])
     need(call("POST", "/_test/reset", b)[0] == 204, "reset")
     console_check("empty", "empty-day")
+
+@check("S4con.cancelled-option-second-pickup-summary-cancelled", "Console (stage 4): orders-status has a sixth option cancelled (choosing it shows the cancelled orders); a second pickup appears in courier-{id}-route as `second_pickup o4`; summary-cancelled shows the summary's cancelled as a plain decimal integer")
+def _():
+    day_world()
+    s = call("GET", "/summary", token=OPS)[1]
+    cs = call("GET", "/couriers", token=OPS)[1]["couriers"]
+    if s["cancelled"] < 1: raise Skip("no cancelled order in the world (policy dependent)")
+    if not any(x["action"] == "second_pickup" for c in cs for x in c["route"]): raise Skip("no courier route with a second pickup in the world (policy dependent)")
+    for n in ("order-filter-select", "good-token-shows-day", "refresh-keeps-token-and-filter-and-updates"):
+        console_check("day", n)
 
 @check("S2con.empty-day", "Console: an empty day shows zero summary, idle courier rows and no order rows")
 def _():

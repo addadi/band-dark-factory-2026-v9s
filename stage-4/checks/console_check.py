@@ -61,7 +61,7 @@ def expected_orders(status=""):
 
 def check_day(p, label=""):
     s = api("GET", "/summary")
-    for k in ("at", "accepted", "delivered", "value"):
+    for k in ("at", "accepted", "delivered", "value", "cancelled"):
         t = txt(p, "summary-" + k)
         assert re.fullmatch(r"-?\d+", t), "summary-%s %r is not a plain decimal integer" % (k, t)
         assert int(t) == s[k], "summary-%s shows %s expected %s" % (k, t, s[k])
@@ -143,8 +143,8 @@ def main():
             def _():
                 open_console(p, OPS); wait_summary(p)
                 vals = tid(p, "orders-status").first.locator("option").evaluate_all("els => els.map(e => e.value)")
-                assert vals == ["", "placed", "dispatched", "picked_up", "delivered"], "options %s" % vals
-                for v in ("dispatched", "picked_up", "delivered", "placed", ""):
+                assert vals == ["", "placed", "dispatched", "picked_up", "delivered", "cancelled"], "options %s (stage 4: a sixth option, cancelled)" % vals
+                for v in ("dispatched", "picked_up", "delivered", "placed", "cancelled", ""):
                     tid(p, "orders-status").first.select_option(v); settle(p, 500)
                     check_day(p)
             @check("refresh-keeps-token-and-filter-and-updates")
