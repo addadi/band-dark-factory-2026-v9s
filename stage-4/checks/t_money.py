@@ -49,7 +49,7 @@ def _():
         cour = min(600 + 10 * blocks, price - rest)
         plat = price - rest - cour
         e = ledger("?limit=200")[1]["entries"][-1]
-        need(e == {"order_id": o["order_id"], "courier_id": "c%d" % c, "restaurant_id": rid, "price": price,
+        need(e == {"order_id": o["order_id"], "courier_id": "c%d" % c, "restaurant_id": rid, "second_restaurant_id": None, "price": price, "second_restaurant": 0,
                    "restaurant": rest, "courier": cour, "platform": plat},
              "price %s %s->%s: ledger %s expected rest=%s cour=%s plat=%s" % (price, rid, drop, e, rest, cour, plat))
         s = summ()
@@ -129,7 +129,7 @@ def _():
 @check("R9.summary-empty", "§9 GET /summary after reset: at 0 and zeros")
 def _():
     reset()
-    need(summ() == {"at": 0, "accepted": 0, "delivered": 0, "value": 0, "restaurant_total": 0, "courier_total": 0, "platform_total": 0}, "summary %s" % summ())
+    need(summ() == {"at": 0, "accepted": 0, "delivered": 0, "value": 0, "cancelled": 0, "restaurant_total": 0, "courier_total": 0, "platform_total": 0}, "summary %s" % summ())
 
 @check("R9.summary-at-and-accepted", "§9 summary is as of the highest accepted at; accepted counts accepted orders (refusals excluded)")
 def _():

@@ -2,7 +2,8 @@
 from lib import *
 
 ORDER_KEYS = {"order_id", "customer_id", "restaurant_id", "dropoff", "price", "status", "placed_at", "ready_at",
-              "promised_by", "courier_id", "dispatched_at", "picked_up_at", "delivered_at", "scheduled_for", "eta"}
+              "promised_by", "courier_id", "dispatched_at", "picked_up_at", "delivered_at", "scheduled_for", "eta",
+              "cancelled_at", "second_restaurant_id", "second_ready_at", "second_picked_up_at"}
 
 def accepted(at, **kw):
     r = place(at, **kw)
@@ -212,8 +213,8 @@ def _():
 def _():
     reset()
     st, j, _, _ = get_courier(2, ctok(2))
-    need(st == 200 and set(j.keys()) == {"courier_id", "status", "location", "order_id", "delivered_count", "capacity", "order_ids", "route", "shift"}, "shape %s" % j)
-    need(j["location"] == {"x": COURIER_LOCS[1][0], "y": COURIER_LOCS[1][1]} and j["status"] == "idle" and j["order_id"] is None and j["delivered_count"] == 0 and j["capacity"] == 1 and j["order_ids"] == [] and j["route"] == [] and j["shift"] is None, j)
+    need(st == 200 and set(j.keys()) == {"courier_id", "status", "location", "order_id", "delivered_count", "capacity", "order_ids", "route", "shift", "offline"}, "shape %s" % j)
+    need(j["location"] == {"x": COURIER_LOCS[1][0], "y": COURIER_LOCS[1][1]} and j["status"] == "idle" and j["order_id"] is None and j["delivered_count"] == 0 and j["capacity"] == 1 and j["order_ids"] == [] and j["route"] == [] and j["shift"] is None and j["offline"] is False, j)
 
 @check("R7.report-validation", "§7 report body: event in {picked_up, delivered}, order_id string, at int; unknown fields 422")
 def _():

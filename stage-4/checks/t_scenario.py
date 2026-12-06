@@ -139,7 +139,7 @@ class Sim:
             a, b, c = money(m["price"], rx, ry, m["drop"][0], m["drop"][1])
             tot[0] += a; tot[1] += b; tot[2] += c
         exp = {"at": self.latest, "accepted": len(self.orders), "delivered": len(dl), "value": self.expected_value(),
-               "restaurant_total": tot[0], "courier_total": tot[1], "platform_total": tot[2]}
+               "cancelled": 0, "restaurant_total": tot[0], "courier_total": tot[1], "platform_total": tot[2]}
         need(s == exp, "summary %s != model %s" % (s, exp))
         if final or len(dl) % 3 == 0:
             L = []; after = None

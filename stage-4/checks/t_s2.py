@@ -320,7 +320,7 @@ def _():
     def sm(t): return call("GET", "/summary?as_of=%s" % t, token=OPS)
     full = call("GET", "/summary", token=OPS)[1]
     need(sm(3000)[1] == full, "as_of = highest equals plain summary")
-    r = sm(99)[1]; need(r == {"at": 99, "accepted": 0, "delivered": 0, "value": 0, "restaurant_total": 0, "courier_total": 0, "platform_total": 0}, "as_of 99 %s" % r)
+    r = sm(99)[1]; need(r == {"at": 99, "accepted": 0, "delivered": 0, "value": 0, "cancelled": 0, "restaurant_total": 0, "courier_total": 0, "platform_total": 0}, "as_of 99 %s" % r)
     r = sm(100)[1]; need(r["at"] == 100 and r["accepted"] == 1 and r["delivered"] == 0 and r["value"] == 0 and r["restaurant_total"] == 0, "as_of 100 %s" % r)
     r = sm(999)[1]; need(r["delivered"] == 0 and r["value"] == 0, "as_of 999 %s" % r)
     r = sm(1000)[1]; need(r["delivered"] == 1 and r["restaurant_total"] == full["restaurant_total"] and r["value"] == full["value"] and r["at"] == 1000, "as_of 1000 %s vs %s" % (r, full))

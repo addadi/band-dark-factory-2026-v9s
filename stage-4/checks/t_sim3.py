@@ -108,7 +108,7 @@ class Sim3:
             self.board[c].remove(oid); o["delivered_at"] = at; self.delivered_count[c] += 1
             rest = o["price"] * 70 // 100
             cour = min(600 + self.pay[oid], o["price"] - rest)
-            self.ledger.append({"order_id": oid, "courier_id": c, "restaurant_id": o["rid"], "price": o["price"], "restaurant": rest, "courier": cour, "platform": o["price"] - rest - cour})
+            self.ledger.append({"order_id": oid, "courier_id": c, "restaurant_id": o["rid"], "second_restaurant_id": None, "second_restaurant": 0, "price": o["price"], "restaurant": rest, "courier": cour, "platform": o["price"] - rest - cour})
         self.sched[c] = None
         self.after(at, r, own=c)        # the clock the service keeps rises with the report's at only (a late report sent at sim time t does not raise it)
         cr = r[1]["courier"]
@@ -164,7 +164,7 @@ class Sim3:
         pl = [(oid, x) for oid, x in self.orders.items() if x["placed_at"] <= t]
         led = [e for e in self.ledger if self.orders[e["order_id"]]["delivered_at"] <= t]
         return {"at": t, "accepted": len(pl), "delivered": len(led), "value": sum(self.val(x, t) for _, x in pl),
-                "restaurant_total": sum(e["restaurant"] for e in led), "courier_total": sum(e["courier"] for e in led), "platform_total": sum(e["platform"] for e in led)}
+                "cancelled": 0, "restaurant_total": sum(e["restaurant"] for e in led), "courier_total": sum(e["courier"] for e in led), "platform_total": sum(e["platform"] for e in led)}
 
     def exp_order(self, oid, t):
         x = self.orders[oid]

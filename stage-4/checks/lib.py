@@ -14,11 +14,12 @@ def check(cid, clause):
 
 VIOL = []   # invariant violations seen on any response (checked after every test)
 ERR_CODES = {401: {"unauthenticated"}, 403: {"forbidden"}, 404: {"not_found"},
-             409: {"stale_time", "no_capacity", "wrong_order", "wrong_state", "not_ready", "idempotency_key_reuse"},
+             409: {"stale_time", "no_capacity", "wrong_order", "wrong_state", "not_ready", "idempotency_key_reuse", "too_late"},
              422: {"validation_failed"}}
-COURIER_KEYS = {"courier_id", "status", "location", "order_id", "delivered_count", "capacity", "order_ids", "route", "shift"}
+COURIER_KEYS = {"courier_id", "status", "location", "order_id", "delivered_count", "capacity", "order_ids", "route", "shift", "offline"}
 ORDER_KEYS = {"order_id", "customer_id", "restaurant_id", "dropoff", "price", "status", "placed_at", "ready_at",
-              "promised_by", "courier_id", "dispatched_at", "picked_up_at", "delivered_at", "scheduled_for", "eta"}
+              "promised_by", "courier_id", "dispatched_at", "picked_up_at", "delivered_at", "scheduled_for", "eta",
+              "cancelled_at", "second_restaurant_id", "second_ready_at", "second_picked_up_at"}
 
 def monitor(method, path, status, j, rh):
     """Invariants stated over all responses, asserted on every response seen."""
@@ -37,7 +38,7 @@ def monitor(method, path, status, j, rh):
         v("200/201 response without a routes array")
     for it in j.get("routes", []) if isinstance(j.get("routes"), list) else []:
         if not (isinstance(it, dict) and set(it) == {"courier_id", "stops"} and isinstance(it["stops"], list)
-                and all(isinstance(x, dict) and set(x) == {"order_id", "action"} and x["action"] in ("pickup", "dropoff") for x in it["stops"])):
+                and all(isinstance(x, dict) and set(x) == {"order_id", "action"} and x["action"] in ("pickup", "second_pickup", "dropoff") for x in it["stops"])):
             v("bad route item %s" % (it,))
     cs_ = [j["courier"]] if isinstance(j.get("courier"), dict) else []
     if j.get("couriers") is not None and isinstance(j.get("couriers"), list):
@@ -67,9 +68,11 @@ def monitor(method, path, status, j, rh):
     def chk_order(o, path=path):
         if set(o) != ORDER_KEYS: v("order keys %s" % sorted(o))
         else:
-            if o["status"] not in ("placed", "dispatched", "picked_up", "delivered"): v("order status %s" % o["status"])
+            if o["status"] not in ("placed", "dispatched", "picked_up", "delivered", "cancelled"): v("order status %s" % o["status"])
             if o["ready_at"] < o["placed_at"] or o["promised_by"] < o["ready_at"] + 900: v("order times %s" % o)
-            if (o["status"] == "placed") != (o["courier_id"] is None): v("courier_id vs status %s" % o)
+            if (o["status"] in ("placed", "cancelled")) != (o["courier_id"] is None): v("courier_id vs status %s" % o)
+            if (o["status"] == "cancelled") != (o["cancelled_at"] is not None) and "as_of" not in path: v("cancelled_at vs status %s" % o)
+            if (o["second_restaurant_id"] is None) != (o["second_ready_at"] is None): v("second_* fields %s" % o)
             if o["scheduled_for"] is not None and (not isinstance(o["scheduled_for"], int) or o["scheduled_for"] != o["ready_at"]): v("scheduled_for vs ready_at %s" % o)
             if "as_of" not in path:      # Delivery estimates: null unless dispatched/picked_up; an integer then
                 if (o["status"] in ("dispatched", "picked_up")) != isinstance(o["eta"], int) or (o["eta"] is not None and (isinstance(o["eta"], bool) or o["eta"] < o["ready_at"])):
@@ -123,6 +126,15 @@ def replay(method, path, status, j, req, h):
         with _RL: _RP["enabled"] = False
         return
     if status not in (200, 201) or not isinstance(j, dict) or method != "POST" or "dispatches" not in j:
+        return
+    # Stage 4 (first batch): the replay model knows pickup/dropoff only; it switches off when cancellations, offline, undo, second pickups appear
+    rq = req
+    if isinstance(rq, (bytes, str)):
+        try: rq = json.loads(rq)
+        except Exception: rq = None
+    if path.endswith("/cancel") or (isinstance(rq, dict) and rq.get("event") in ("offline", "undo", "second_picked_up")) or \
+       any(isinstance(it, dict) and any(isinstance(x, dict) and x.get("action") == "second_pickup" for x in it.get("stops", [])) for it in (j.get("routes") or [])):
+        with _RL: _RP["enabled"] = False
         return
     if isinstance(req, (bytes, str)):
         try: req = json.loads(req)
@@ -194,12 +206,12 @@ def money(price, rx, ry, dx, dy):
     return r, c, price - r - c
 
 def chk_entry(e, v):
-    if set(e) != {"order_id", "courier_id", "restaurant_id", "price", "restaurant", "courier", "platform"}:
+    if set(e) != {"order_id", "courier_id", "restaurant_id", "second_restaurant_id", "price", "restaurant", "second_restaurant", "courier", "platform"}:
         v("ledger entry keys %s" % e); return
-    if e["restaurant"] + e["courier"] + e["platform"] != e["price"] or min(e["restaurant"], e["courier"], e["platform"]) < 0:
+    if e["restaurant"] + e["second_restaurant"] + e["courier"] + e["platform"] != e["price"] or min(e["restaurant"], e["second_restaurant"], e["courier"], e["platform"]) < 0:
         v("§1.5 split does not sum to price %s" % e)
-    if e["restaurant"] != e["price"] * 70 // 100:
-        v("restaurant share != floor(70%%) %s" % e)
+    if e["restaurant"] + e["second_restaurant"] != e["price"] * 70 // 100:
+        v("restaurants' parts != floor(70%%) %s" % e)
 
 class Fail(AssertionError):
     pass
