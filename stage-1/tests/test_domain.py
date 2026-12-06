@@ -347,7 +347,8 @@ class Overrun_(unittest.TestCase):
 
     def test_base_never_overruns(self):
         s = State.from_reset(reset_body())
-        with mock.patch.dict(os.environ, {"DISPATCH_FORCE_OVERRUN": "1"}):
+        with mock.patch.object(domain, "_select", lambda: ("base", base)), \
+                mock.patch.dict(os.environ, {"DISPATCH_FORCE_OVERRUN": "1"}):
             st, b, _ = s.place_order("u1", order_body(1))
         self.assertEqual((st, s.fallbacks), (201, 0))
 
