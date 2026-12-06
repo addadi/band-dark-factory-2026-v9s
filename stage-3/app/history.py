@@ -30,6 +30,7 @@ def order_as_of(order, t):
         return None
     o = dict(order)
     o["dropoff"] = dict(order["dropoff"])
+    o["eta"] = None  # no estimate in a read of the past (stage 3)
     for f in ("dispatched_at", "picked_up_at", "delivered_at"):
         if o[f] is not None and o[f] > t:
             o[f] = None

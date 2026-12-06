@@ -54,6 +54,14 @@ class OrderAsOf(unittest.TestCase):
             self.assertEqual(got[k], o[k])
 
 
+class EtaInThePast(unittest.TestCase):
+    def test_eta_null_at_every_time(self):
+        o = order(eta=999, scheduled_for=None)
+        for t in (100, 150, 300, 699, 700, 5000):
+            self.assertIsNone(history.order_as_of(o, t)["eta"], t)
+        self.assertEqual(o["eta"], 999)
+
+
 class ParseAsOf(unittest.TestCase):
     def test_table(self):
         ok = {"0": 0, "5": 5, "100": 100, "007": 7}
