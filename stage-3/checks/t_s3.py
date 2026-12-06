@@ -130,6 +130,20 @@ def _():
         for t in (1800, 2400, 9000):
             need(not tick(t)[1]["dispatches"], "tick %d dispatched to an off-shift courier" % t)
 
+@check("S3shift.boundaries-start-inclusive-end-exclusive", "Shifts: on shift at `at` when start <= at < end: no dispatch at start-1 and none at exactly end (the courier is idle, at the restaurant, an order is waiting)")
+def _():
+    rst(ncouriers=1, shifts=[(500, 1000)])
+    r = place(499, drop=D1)                                   # one second before the shift starts: courier off shift
+    if r[0] == 409: err(r, 409, "no_capacity")
+    else: need(not r[1]["dispatches"], "dispatch at start-1 (499) to a courier whose shift starts at 500: %s" % (r[1],))
+    r = tick(499); need(r[0] == 200 and not r[1]["dispatches"], "tick at 499 dispatched off shift: %s" % (r[1],))
+    rst(ncouriers=1, shifts=[(500, 1000)])
+    r = place(1000, drop=D1)                                  # exactly at the shift end: off shift
+    if r[0] == 409: err(r, 409, "no_capacity")
+    else: need(not r[1]["dispatches"], "dispatch at the shift end (1000): %s" % (r[1],))
+    r = tick(1000); need(r[0] == 200 and not r[1]["dispatches"], "tick at the shift end dispatched: %s" % (r[1],))
+    r = tick(1060); need(r[0] == 200 and not r[1]["dispatches"], "tick after the shift end dispatched: %s" % (r[1],))
+
 @check("S3shift.invariant4-on-shift-only", "Shifts: invariant 4 counts only couriers on shift: an off-shift idle courier does not oblige a dispatch (no response dispatches to it)")
 def _():
     rst(ncouriers=2, shifts=[(0, 50), None], locs=[(10, 12), (200, 200)])
