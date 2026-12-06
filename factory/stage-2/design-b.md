@@ -39,3 +39,10 @@ Stage-1 notes (factory/stage-1/design-b.md) still hold except where changed here
 - Courier public record key order: courier_id, status, location, order_id, delivered_count, capacity, order_ids, route.
 - `State.list_couriers() -> (200, {"couriers":[...]})`, courier_id order; server route `GET /couriers` is ops-only (Builder A).
 - `validate.reset` accepts courier `capacity` (int 1..4, not bool), default 1 in the normalised body.
+
+## S1 latency investigation (stage 2, 16:36) — phase of the slow requests
+Setup: stage-2 tree at 3769deb (A's server unchanged), my port 19310, simulator day make_day(7, stage=2, orders=5000, couriers=200, restaurants=300) over HTTP, server wrapped (not committed, /var/tmp/sx-builder-b/prof_main.py) to time `Service.handle` and the phases `_view/_decide/_settle/_delta` and every `gc` collection.
+- Without change: slowest requests 117–154 ms; in each, one phase was inflated at random (`_view` 151 ms, `_settle` 134 ms, `_decide` 130 ms) while the same phase is 1–5 ms normally. The gc callback shows **generation-2 collections of 110–151 ms** (top eight all gen 2, 32903 collections). The stall is Python's full garbage collection over a large heap (state, journal idem store, deltas), landing in whichever phase runs.
+- With `gc.set_threshold(700, 10, 1000000)` (gen-2 effectively off; gen 0/1 stay on): same day, same value (41370070), slowest request 32.6 ms (a policy-heavy `POST /orders`), top gc pause 3.7 ms, server RSS 75 MB.
+- Lock wait, journal write and JSON encode are not in the top requests (domain phases sum to the request time).
+Recommendation (Builder A's `main.py`): `gc.set_threshold(700, 10, 1000000)` at start (and optionally `gc.freeze()` after the journal load).
