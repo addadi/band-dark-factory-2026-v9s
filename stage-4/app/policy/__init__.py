@@ -1,6 +1,6 @@
 """Decision boundary: the one selector switch (Optimizer-owned).
 
-POLICY names the module in this package that decides; `base` is the stage-3 starting
+POLICY names the module in this package that decides; `base` is the stage-4 starting
 policy. The env var DISPATCH_POLICY overrides it for tests only.
 Every policy module exposes decide(view, event, deadline) -> decision and may
 raise Overrun when it cannot finish before `deadline` (time.monotonic() value).
