@@ -17,3 +17,6 @@ Throwaway copies of `git archive e0f0e11 stage-2`, native on ports 19530+. Detec
 | H11 | `not_ready` removed | detected | probes2 `not_ready` |
 
 Survivor to the Lead and Tester: H02 (§Routes, explicit: "While it is on its way, a new route for it must start with that same stop").
+
+## H02 closed (guard mode otw, Tester e82816d996fb791d7f513ae2bff633c84544203c)
+Re-planted by the Auditor (route guard `_route_ok(c, stops, False)`) on a fresh archive of main e82816d and run with `checks/guard/run-guard.sh`: bad 2/2, stuff 1/1, hold 1/1 pass; **otw FAIL `R1.guard-otw-first-stop-kept`** (87 illegal items offered). H02 → detected. Stage-2 light-run catch rate: 11/11.
