@@ -16,3 +16,9 @@ Working rule proposed to the Lead: the Evaluator's batch script should record ho
 - Base and optb on the same held day (5000/200/300 seed 11): base 41756547 (1b58374e) and 41756547 again at 087601d4, so the simulator is reproducible across revisions.
 - optc at e82816d9 on the same day: 41615943, 140604 below base at 1b58374e. Base at e82816d9 was not measured, so the comparison may not be like for like. This is the only optc row; the Lead's RULING R2-3 ships optc on the held and sealed evidence, not on this row.
 - Not measured by me in stage 2: seeds 12, 13, sealed 21, 22 for every candidate; optc at sizes other than 5000/200/300.
+
+## Stage 3 — time sinks
+
+- Two runs started after the freeze at 17:26 and held the machine lock the Auditor's VERIFY waited on: the 3f16423 pair (sizes 1000/150/100 and 200/10/20, at 17:38–17:44) and a seed-12 base day at 17:45 (uncommitted). The 17:38 NOTE said stop, and I read it late. Cause: I was working through my batch list and did not re-check the freeze time before each run. Fix: check the stage freeze time in PLAN.md before every heavy run, not only the last message.
+- Wrong argument order again (`held` passed as a seed) cost a failed call at 17:12. Fix: copy the batch.sh usage line into each call.
+- The fbb7cad6 revision rejected the reset body's `traffic` field (422). Fix: confirm a revision accepts the current stage's reset body with one quick health and reset call before the first pair; I ran the first pair on a revision that did not.
