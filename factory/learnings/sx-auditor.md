@@ -4,3 +4,6 @@
 - S1 working rule proposed: planted faults on guards need a test-only policy; the Tester asserted the guard from final responses only until the replay rule (R1-8) — start a stage by asking for response-replay invariants (no courier named twice before delivery).
 - Probes and tools in factory/stage-1/audit/tools are reusable for stage 2 (copy, extend, re-run earlier-stage states first: regression blocks).
 - Commit identity: `addadi/sx-auditor@band.local` (handle without @).
+- S2 slowed me: (a) turn ended at 16:05 and I resumed at 16:29 — the replay model and compat were ready, so light runs after slices landed took minutes; keep polling `git log` at every checkpoint; (b) my own scratch leaked a service on port 19504 (Tester's run-guard.sh started by my gate) and broke a later guard run — use a fresh port per run, stop only exact PIDs I started; (c) Playwright path in the brief did not exist: use CHROMIUM=/usr/bin/chromium with --no-sandbox.
+- S2 worked: replay model (independent courier-app world, replays every response) is the strongest tool; planted faults on guards need test-only adversarial policies and replay assertions; H02 only fell once a guard mode isolated the single rule.
+- Stage 3 plan: copy audit/tools, re-run stage-1 probes2 + stage-2 model + console walk on every stage (regression blocks).
