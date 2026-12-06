@@ -1,0 +1,5 @@
+mode,set,size,seed,run,value,ideal,slowest_ms,broken,reason,wall_s
+base,held,5000:80:150,11,1,24045794,43512600,57.5,no,,62.7
+base,held,3000:120:120,11,1,24713850,26443800,92.9,no,,63.3
+base,held,200:10:20,11,1,1338617,1781000,56.3,no,,3.8
+base,held,1000:150:100,11,1,8702526,8703500,46.4,no,,19.0
