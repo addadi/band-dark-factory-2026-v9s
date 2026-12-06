@@ -1,0 +1,1 @@
+- Auditor: `audit/tools/scenario.py` client-side slowest-request timer captures nothing (simulator client is not `http.client`) — fix by timing at a local proxy; cannot block stage 1 (Evaluator's latency is the reference). Also commit identity in my S1 commits lacked the `addadi/` prefix; fixed for later commits.

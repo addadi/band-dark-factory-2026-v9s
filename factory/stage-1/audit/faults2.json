@@ -1,0 +1,5 @@
+[
+{"id":"G01-refusal-not-journaled","desc":"refusals not durable","restart":true,"file":"app/store.py","old":"\"idem\": idem_entry}","new":"\"idem\": (idem_entry if delta is not None else None)}"},
+{"id":"G02-delta-dropped","desc":"state delta not journaled","restart":true,"file":"app/store.py","old":"{\"delta\": delta,","new":"{\"delta\": None,"},
+{"id":"G03-journal-not-written","desc":"journal line never written","restart":true,"file":"app/store.py","old":"            n = os.write(self.fd, view)\n            view = view[n:]","new":"            n = len(view)\n            view = view[n:]"}
+]

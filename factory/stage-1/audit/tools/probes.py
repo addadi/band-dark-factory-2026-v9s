@@ -778,7 +778,7 @@ def p_export_import():
 def p_snapshot_state():
     s, b = call("GET", "/orders?limit=200", token=OPS)
     return {
-        "orders": b,
+        "orders": (s, b),
         "ledger": call("GET", "/ledger?limit=200", token=OPS),
         "summary": call("GET", "/summary", token=OPS),
         "c1": call("GET", "/couriers/c1", token=OPS),
