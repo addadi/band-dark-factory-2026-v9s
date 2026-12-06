@@ -194,12 +194,18 @@ def _():
         b["couriers"].append({"courier_id": "c%d" % i, "location": {"x": i * 10, "y": i * 5}, "token": ctok(i)})
     need(call("POST", "/_test/reset", b)[0] == 204, "reset")
     res = []; lock = threading.Lock()
+    errs = []
     def w(i):
-        r = place(1000, rid="r%d" % (1 + i % 3), drop=((i * 17) % 400, (i * 29) % 400), price=2000 + i, cust=1 + i % 2)
+        try:
+            r = place(1000, rid="r%d" % (1 + i % 3), drop=((i * 17) % 400, (i * 29) % 400), price=2000 + i, cust=1 + i % 2)
+        except Exception as e:
+            with lock: errs.append(repr(e))
+            return
         with lock: res.append(r)
     for rnd_ in range(3):
         ts = [threading.Thread(target=w, args=(i + rnd_ * 50,)) for i in range(50)]
         [t.start() for t in ts]; [t.join() for t in ts]
+    need(not errs, "%d of 150 requests failed at the connection level (e.g. %s): 50 in flight must all be served" % (len(errs), errs[:1]))
     acc = [r for r in res if r[0] == 201]
     need(all(r[0] in (201, 409) for r in res), "statuses %s" % sorted({r[0] for r in res}))
     disp = [d for r in acc for d in r[1]["dispatches"]]
